@@ -50,6 +50,7 @@ const program = Effect.gen(function* () {
 | `contrast` | `false` skips the contrast floors |
 | `idPrefix` | stable element ids |
 | `normalize` | `false` hashes the name as given |
+| `mixed` | `true` mixes every fur, pattern, eye and mouth instead of the signature cat |
 | `hue` | locks the color in degrees |
 | `traits` | pins or narrows traits: `{ fur: "ginger", eyes: ["iris", "round"], whiskers: true, "eye.size": 0.9 }` |
 

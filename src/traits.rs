@@ -279,6 +279,13 @@ impl Overrides {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+
+    pub(crate) fn merged(mut self, over: &Overrides) -> Self {
+        for (key, values) in &over.0 {
+            self.0.insert(key.clone(), values.clone());
+        }
+        self
+    }
 }
 
 pub fn variant_names(key: &str) -> Option<&'static [&'static str]> {

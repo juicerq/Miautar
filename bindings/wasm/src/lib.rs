@@ -67,6 +67,7 @@ fn request(bytes: &[u8]) -> Result<Request, String> {
             "command" => command = Some(value.to_string()),
             "name" => name = Some(value.to_string()),
             "normalize" => config.normalize = flag(key, value)?,
+            "mixed" => config.mixed = flag(key, value)?,
             "hue" => config.hue = Some(number(key, value)?),
             "style" => options.style = value.parse::<Style>().map_err(|e| e.to_string())?,
             "background" => {

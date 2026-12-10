@@ -7,7 +7,7 @@ import { type Options, type TraitOverrides, dataUri, svg, traits } from "../src/
 
 interface Case {
   readonly name: string
-  readonly config: { readonly normalize: boolean; readonly hue: number | null; readonly traits: Record<string, Array<number>> }
+  readonly config: { readonly normalize: boolean; readonly mixed: boolean; readonly hue: number | null; readonly traits: Record<string, Array<number>> }
   readonly options: {
     readonly style: string
     readonly background: string
@@ -30,6 +30,7 @@ const vectors: { generation: number; cases: Array<Case> } = JSON.parse(
 
 const toOptions = (c: Case): Options => ({
   normalize: c.config.normalize,
+  mixed: c.config.mixed,
   ...(c.config.hue === null ? {} : { hue: c.config.hue }),
   traits: c.config.traits as TraitOverrides,
   style: c.options.style as Options["style"] & string,

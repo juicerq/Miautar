@@ -34,6 +34,7 @@ export type Mouth = Vocabulary["mouth"][number]
 
 export interface Identity {
   readonly normalize?: boolean
+  readonly mixed?: boolean
   readonly hue?: number
   readonly traits?: TraitOverrides
 }
@@ -80,6 +81,7 @@ const request = (command: string, name: string, options: Options): Array<Field> 
     ["name", normalize ? name.normalize("NFC") : name],
   ]
   if (!normalize) fields.push(["normalize", "false"])
+  if (options.mixed !== undefined) fields.push(["mixed", String(options.mixed)])
   if (options.hue !== undefined) fields.push(["hue", encodeNumber(options.hue)])
   for (const [key, value] of Object.entries(options.traits ?? {})) {
     if (value === undefined) continue

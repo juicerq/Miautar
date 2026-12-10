@@ -5,6 +5,7 @@ use crate::traits::{Ears, EyeStyle, Fur, IrisColor, Mouth, Nose, Overrides, Patt
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub normalize: bool,
+    pub mixed: bool,
     pub hue: Option<f64>,
     pub overrides: Overrides,
 }
@@ -13,6 +14,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             normalize: true,
+            mixed: false,
             hue: None,
             overrides: Overrides::new(),
         }
@@ -29,6 +31,11 @@ impl Config {
         self
     }
 
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
+        self
+    }
+
     pub fn hue(mut self, degrees: f64) -> Self {
         self.hue = Some(degrees);
         self
@@ -38,6 +45,17 @@ impl Config {
         self.overrides = overrides;
         self
     }
+}
+
+fn signature() -> Overrides {
+    Overrides::new()
+        .set(Fur::Midnight)
+        .set(Pattern::Solid)
+        .set(Ears::Pointy)
+        .set(EyeStyle::Oval)
+        .set(Mouth::None)
+        .flag("whiskers", false)
+        .flag("blush", false)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -79,7 +97,12 @@ impl Miautar {
             name.to_string()
         };
         let seed = Seed::new(&seed_text);
-        let t = Reader::new(seed, &config.overrides);
+        let overrides = if config.mixed {
+            config.overrides.clone()
+        } else {
+            signature().merged(&config.overrides)
+        };
+        let t = Reader::new(seed, &overrides);
         let iris: IrisColor = t.pick();
         let odd = t.chance("iris.odd", 0.06);
         let second = match (odd, iris) {

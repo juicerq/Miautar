@@ -91,7 +91,12 @@ impl Palette {
         let white = k(0.995, 0.003, h);
         let ink = k(0.22, 0.04, h);
 
-        let mut fur = tone(m.fur, h);
+        let fur_hue = if m.fur == Fur::Midnight {
+            backdrop_hue(h)
+        } else {
+            h
+        };
+        let mut fur = tone(m.fur, fur_hue);
         if o.style == Style::Ink {
             let flat = fur[0].mix(fur[1], 0.35);
             let fill = if flat.l >= 0.6 {
@@ -128,7 +133,7 @@ impl Palette {
         }
         let fur_flat = fur[0].mix(fur[1], 0.35);
 
-        let glow = if light { white } else { k(0.68, 0.14, h) };
+        let glow = if light { white } else { k(0.68, 0.14, fur_hue) };
         let paper_white = k(1.0, 0.0, h);
         let room_for_light_eyes =
             |surface: Oklch| light || contrast(paper_white, surface) >= EYE_FLOOR + 0.1;

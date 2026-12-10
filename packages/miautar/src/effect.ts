@@ -47,6 +47,7 @@ export const OptionsSchema = Schema.Struct({
   contrast: Schema.optionalKey(Schema.Boolean),
   idPrefix: Schema.optionalKey(Schema.String),
   normalize: Schema.optionalKey(Schema.Boolean),
+  mixed: Schema.optionalKey(Schema.Boolean),
   hue: Schema.optionalKey(Schema.Finite),
   traits: Schema.optionalKey(TraitOverridesSchema),
 })

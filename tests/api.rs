@@ -1,6 +1,6 @@
 use miautar::{
-    Background, Color, Config, Expression, EyeStyle, Fur, Miautar, Options, Overrides, Pattern,
-    Style, Trait, svg,
+    Background, Color, Config, Expression, EyeStyle, Fur, Miautar, Mouth, Options, Overrides,
+    Pattern, Style, Trait, svg,
 };
 
 #[test]
@@ -61,9 +61,65 @@ fn narrowing_keeps_every_name_inside_the_named_set() {
 }
 
 #[test]
-fn an_empty_narrowing_is_the_same_as_no_override() {
-    let config = Config::new().overrides(Overrides::new().narrow("fur", []));
-    assert_eq!(Miautar::with_config("luna", &config), Miautar::new("luna"));
+fn an_empty_narrowing_lifts_the_signature_default_for_that_trait() {
+    let lifted = Config::new().overrides(Overrides::new().narrow("fur", []));
+    let mixed = Config::new().mixed(true);
+    let furs: std::collections::BTreeSet<&str> = (0..60)
+        .map(|i| {
+            Miautar::with_config(&format!("user-{i}"), &lifted)
+                .fur()
+                .name()
+        })
+        .collect();
+    assert!(
+        furs.len() > 3,
+        "lifting the default should free the fur: {furs:?}"
+    );
+    assert_eq!(
+        Miautar::with_config("luna", &lifted).fur(),
+        Miautar::with_config("luna", &mixed).fur()
+    );
+}
+
+#[test]
+fn the_signature_cat_is_the_default_and_mixed_restores_variety() {
+    for i in 0..40 {
+        let name = format!("user-{i}");
+        let m = Miautar::new(&name);
+        assert_eq!(
+            (
+                m.fur(),
+                m.pattern(),
+                m.eye_style(),
+                m.mouth(),
+                m.whiskers(),
+                m.blush()
+            ),
+            (
+                Fur::Midnight,
+                Pattern::Solid,
+                EyeStyle::Oval,
+                Mouth::None,
+                false,
+                false
+            ),
+            "{name}"
+        );
+    }
+    let furs: std::collections::BTreeSet<&str> = (0..60)
+        .map(|i| {
+            Miautar::with_config(&format!("user-{i}"), &Config::new().mixed(true))
+                .fur()
+                .name()
+        })
+        .collect();
+    assert!(furs.len() > 3);
+    let pinned = Config::new().overrides(Overrides::new().set(Fur::Ginger));
+    assert_eq!(Miautar::with_config("luna", &pinned).fur(), Fur::Ginger);
+    assert_eq!(
+        Miautar::with_config("luna", &pinned).eye_style(),
+        EyeStyle::Oval
+    );
 }
 
 #[test]

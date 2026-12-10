@@ -28,6 +28,7 @@ fn optional<T>(value: Option<T>, f: impl Fn(T) -> String) -> String {
 struct Case {
     name: String,
     normalize: bool,
+    mixed: bool,
     hue: Option<f64>,
     traits: Vec<(&'static str, Vec<f64>)>,
     options: Options,
@@ -38,6 +39,7 @@ impl Case {
         Case {
             name: name.to_string(),
             normalize: true,
+            mixed: false,
             hue: None,
             traits: Vec::new(),
             options,
@@ -51,6 +53,7 @@ impl Case {
         }
         let config = Config {
             normalize: self.normalize,
+            mixed: self.mixed,
             hue: self.hue,
             overrides,
         };
@@ -69,8 +72,9 @@ impl Case {
         write!(out, "\"name\":{},", string(&self.name)).expect("write");
         write!(
             out,
-            "\"config\":{{\"normalize\":{},\"hue\":{},\"traits\":{{{}}}}},",
+            "\"config\":{{\"normalize\":{},\"mixed\":{},\"hue\":{},\"traits\":{{{}}}}},",
             self.normalize,
+            self.mixed,
             optional(self.hue, |h| format!("{h}")),
             traits_json.join(",")
         )
@@ -150,7 +154,9 @@ fn cases() -> Vec<Case> {
                 .style(style)
                 .expression(Expression::ALL[(i + s) % Expression::ALL.len()])
                 .background(Background::ALL[(i + s) % Background::ALL.len()]);
-            cases.push(Case::plain(name, options));
+            let mut case = Case::plain(name, options);
+            case.mixed = i % 2 == 1;
+            cases.push(case);
         }
     }
     for style in Style::ALL {
@@ -198,11 +204,12 @@ fn cases() -> Vec<Case> {
         ("cheek.width", vec![0.0]),
         ("hue", vec![0.5]),
     ] {
-        for style in Style::ALL {
+        for (s, style) in Style::ALL.into_iter().enumerate() {
             for expression in [Expression::Idle, Expression::Sleepy] {
                 cases.push(Case {
                     name: format!("pinned-{key}"),
                     normalize: true,
+                    mixed: s % 2 == 1,
                     hue: None,
                     traits: vec![(key, values.clone())],
                     options: Options::new().style(style).expression(expression),
@@ -213,6 +220,7 @@ fn cases() -> Vec<Case> {
     cases.push(Case {
         name: "Hue Lock".into(),
         normalize: true,
+        mixed: true,
         hue: Some(570.0),
         traits: Vec::new(),
         options: Options::new(),
@@ -220,6 +228,7 @@ fn cases() -> Vec<Case> {
     cases.push(Case {
         name: "Hue Lock".into(),
         normalize: false,
+        mixed: false,
         hue: Some(-30.5),
         traits: Vec::new(),
         options: Options::new(),

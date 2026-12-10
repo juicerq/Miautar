@@ -33,6 +33,7 @@ LOOK:
                                 --trait fur=ginger,snow --trait eye.size=0.9
         --title <text>          Accessible name embedded in the SVG
         --animate               Embed a CSS blink (SVG only)
+        --mixed                 Mix every fur, pattern, eye and mouth instead of the signature cat
         --no-normalize          Hash the name as given (case and spaces kept)
         --no-contrast           Skip the contrast floors
 
@@ -179,6 +180,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Cli>, String> 
             "--title" => cli.options.title = Some(take(&flag)?),
             "--animate" => cli.options.animate = true,
             "--no-normalize" => cli.config.normalize = false,
+            "--mixed" => cli.config.mixed = true,
             "--no-contrast" => cli.options.contrast = false,
             _ if arg.starts_with('-') && arg.len() > 1 => {
                 return Err(format!("unknown option `{arg}`, see --help"));
