@@ -58,7 +58,7 @@ const svg = Miautar.svg("bot@example.com", { style: "sticker", expression: "wink
 
 ## Styles
 
-<p align="center"><img src="assets/styles.svg" alt="glow, sticker, ink, clay and pixel"></p>
+<p align="center"><img src="assets/styles.svg" alt="Seven cats in each style: glow, sticker, ink, clay and pixel"></p>
 
 ## Expressions
 

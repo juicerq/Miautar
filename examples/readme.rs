@@ -42,6 +42,35 @@ fn strip(cells: &[Cell], size: u32, gap: u32, columns: usize) -> String {
     out
 }
 
+fn grid(rows: &[(String, Vec<String>)], size: u32, gap: u32) -> String {
+    let gutter = 64;
+    let columns = rows.iter().map(|(_, cells)| cells.len()).max().unwrap_or(0) as u32;
+    let width = gutter + columns * size + (columns - 1) * gap;
+    let height = rows.len() as u32 * size + (rows.len() as u32 - 1) * gap;
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">"
+    );
+    for (r, (label, cells)) in rows.iter().enumerate() {
+        let y = r as u32 * (size + gap);
+        out.push_str(&format!(
+            "<text x=\"{}\" y=\"{}\" {}>{label}</text>",
+            gutter - 16,
+            y + size / 2 + 5,
+            LABEL.replace("middle", "end")
+        ));
+        for (c, svg) in cells.iter().enumerate() {
+            let x = gutter + c as u32 * (size + gap);
+            out.push_str(&svg.replacen(
+                "<svg ",
+                &format!("<svg x=\"{x}\" y=\"{y}\" width=\"{size}\" height=\"{size}\" "),
+                1,
+            ));
+        }
+    }
+    out.push_str("</svg>\n");
+    out
+}
+
 fn preview(path: &Path, svg: &str) {
     let tree = resvg::usvg::Tree::from_str(
         svg,
@@ -87,11 +116,17 @@ fn main() {
         })
         .collect();
 
-    let styles: Vec<Cell> = Style::ALL
+    let style_names = ["ada", "mochi", "nina", "bento", "luna", "toby", "pixel"];
+    let styles: Vec<(String, Vec<String>)> = Style::ALL
         .iter()
-        .map(|style| Cell {
-            svg: rounded("mochi", Options::new().style(*style)),
-            label: Some(style.name().to_string()),
+        .map(|style| {
+            (
+                style.name().to_string(),
+                style_names
+                    .iter()
+                    .map(|name| rounded(name, Options::new().style(*style)))
+                    .collect(),
+            )
         })
         .collect();
 
@@ -123,7 +158,7 @@ fn main() {
 
     for (file, svg) in [
         ("banner.svg", strip(&banner, 96, 14, banner.len())),
-        ("styles.svg", strip(&styles, 112, 20, styles.len())),
+        ("styles.svg", grid(&styles, 64, 10)),
         ("expressions.svg", strip(&expressions, 88, 14, 6)),
         ("icon.svg", format!("{icon}\n")),
     ] {
