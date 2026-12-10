@@ -113,6 +113,7 @@ pub struct Options {
     pub animate: bool,
     pub contrast: bool,
     pub id_prefix: Option<String>,
+    pub rig: bool,
 }
 
 impl Default for Options {
@@ -127,6 +128,7 @@ impl Default for Options {
             animate: false,
             contrast: true,
             id_prefix: None,
+            rig: false,
         }
     }
 }
@@ -178,6 +180,11 @@ impl Options {
 
     pub fn id_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.id_prefix = Some(prefix.into());
+        self
+    }
+
+    pub fn rig(mut self, rig: bool) -> Self {
+        self.rig = rig;
         self
     }
 }

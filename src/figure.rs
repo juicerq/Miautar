@@ -61,8 +61,17 @@ impl Item {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Rig {
+    pub(crate) skull: Path,
+    pub(crate) ears: [Path; 2],
+    pub(crate) pivots: [P; 2],
+    pub(crate) inner_pivots: [P; 2],
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Figure {
     pub(crate) head: Path,
+    pub(crate) rig: Rig,
     pub(crate) markings: Vec<Prim>,
     pub(crate) behind: Vec<Item>,
     pub(crate) eyes: [Vec<Item>; 2],
@@ -133,6 +142,7 @@ impl Figure {
             .l(base.mirror())
             .c(p(CX + 6.0, top_y - 2.0), p(CX - 6.0, top_y - 2.0), base)
             .z();
+        let rig = rig(a, tip, b, c1, c2, cheek, base, cheek_w, cheek_y, chin_y, top_y);
 
         let markings = markings(m, tip, cheek_w);
         let gap = 11.0 + 4.0 * m.eye_gap;
@@ -242,6 +252,7 @@ impl Figure {
 
         Figure {
             head,
+            rig,
             markings,
             behind,
             eyes,
@@ -250,6 +261,63 @@ impl Figure {
             blush: pose.blush,
             blinkable: pose.eyes.iter().all(|mode| *mode == EyeMode::Open),
         }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rig(
+    a: P,
+    tip: P,
+    b: P,
+    c1: P,
+    c2: P,
+    cheek: P,
+    base: P,
+    cheek_w: f64,
+    cheek_y: f64,
+    chin_y: f64,
+    top_y: f64,
+) -> Rig {
+    let t = 0.4;
+    let (p01, p12, p23) = (b.lerp(c1, t), c1.lerp(c2, t), c2.lerp(cheek, t));
+    let (p012, p123) = (p01.lerp(p12, t), p12.lerp(p23, t));
+    let s = p012.lerp(p123, t);
+    let shoulder = p(s.x + 0.3 * (base.x - s.x), base.y - 1.5);
+    let ear = Path::new()
+        .m(a)
+        .q(tip, b)
+        .c(p01, p012, s)
+        .l(p(s.x + 6.0, s.y + 8.0))
+        .l(p(base.x + 2.0, base.y + 10.0))
+        .l(base)
+        .z();
+    let skull = Path::new()
+        .m(s)
+        .c(p123, p23, cheek)
+        .c(
+            p(CX - cheek_w, cheek_y + 18.0),
+            p(CX - 19.5, chin_y),
+            p(CX, chin_y),
+        )
+        .c(
+            p(CX + 19.5, chin_y),
+            p(CX + cheek_w, cheek_y + 18.0),
+            cheek.mirror(),
+        )
+        .c(p23.mirror(), p123.mirror(), s.mirror())
+        .q(shoulder.mirror(), base.mirror())
+        .c(p(CX + 6.0, top_y - 2.0), p(CX - 6.0, top_y - 2.0), base)
+        .q(shoulder, s)
+        .z();
+    let foot = s.lerp(base, 0.3);
+    let pivot = p(foot.x, foot.y + 2.0);
+    let heel = s.lerp(base, 0.85);
+    let inner_pivot = p(heel.x, heel.y + 2.0);
+    Rig {
+        skull,
+        ears: [ear.clone(), ear.map(P::mirror)],
+        pivots: [pivot, pivot.mirror()],
+        inner_pivots: [inner_pivot, inner_pivot.mirror()],
     }
 }
 

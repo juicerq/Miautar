@@ -15,15 +15,19 @@ pub(crate) fn render(m: &Miautar, o: &Options) -> String {
         return crate::pixel::render(m, o, &palette, &id);
     }
     let figure = Figure::build(m, o.expression, false);
-    Renderer {
+    let renderer = Renderer {
         m,
         o,
         pal: &palette,
         fig: &figure,
         id,
         defs: String::new(),
+    };
+    if o.rig && o.style == Style::Glow {
+        renderer.rig()
+    } else {
+        renderer.svg()
     }
-    .svg()
 }
 
 pub(crate) fn hex(color: Oklch) -> String {
@@ -101,6 +105,9 @@ fn prefix(m: &Miautar, o: &Options) -> String {
             .unwrap_or(0) as u8,
         u8::from(o.contrast),
     ]);
+    if o.rig {
+        bytes.push(0x52);
+    }
     match o.background_color {
         Some(color) => bytes.extend_from_slice(&[1, color.r, color.g, color.b]),
         None => bytes.push(0),
@@ -440,6 +447,216 @@ impl Renderer<'_> {
             )
             .expect("write to String");
         }
+        if clip {
+            write!(out, "<g clip-path=\"url(#{id}-fr)\">{body}</g>").expect("write to String");
+        } else {
+            out.push_str(&body);
+        }
+        out.push_str("</svg>");
+        out
+    }
+
+    fn rig(mut self) -> String {
+        let id = self.id.clone();
+        let o = self.o;
+        let pal = self.pal;
+        let fig = self.fig;
+        let head = fig.head.d();
+        let skull = fig.rig.skull.d();
+        let roles = self.roles();
+
+        if roles.contains(&Role::Eye) {
+            let markup = self.eye_gradient("eye", pal.eye);
+            self.def(markup);
+        }
+        if roles.contains(&Role::Sclera) {
+            let markup = self.eye_gradient("sc", pal.sclera);
+            self.def(markup);
+        }
+        for (i, iris) in pal.iris.iter().enumerate() {
+            if roles.contains(&Role::Iris(i)) {
+                let markup = self.eye_gradient(&format!("ir{i}"), *iris);
+                self.def(markup);
+            }
+        }
+        if roles.contains(&Role::Blush) {
+            self.def(format!("<filter id=\"{id}-bl\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\".9\"/></filter>"));
+        }
+        let (light, top, bottom) = (pal.light, hex(pal.fur[0]), hex(pal.fur[1]));
+        let glow = hex(pal.glow);
+        let ga = n(pal.glow_alpha);
+        let (gx, gy, gr) = if light { (38, 28, 48) } else { (50, 100, 58) };
+        self.def(format!(
+            "<linearGradient id=\"{id}-fur\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"12\" x2=\"0\" y2=\"92\"><stop offset=\"0\" stop-color=\"{top}\"/><stop offset=\".45\" stop-color=\"{top}\"/><stop offset=\"1\" stop-color=\"{bottom}\"/></linearGradient>\
+             <radialGradient id=\"{id}-lt\" gradientUnits=\"userSpaceOnUse\" cx=\"{gx}\" cy=\"{gy}\" r=\"{gr}\"><stop offset=\"0\" stop-color=\"{glow}\" stop-opacity=\"{ga}\"/><stop offset=\"1\" stop-color=\"{glow}\" stop-opacity=\"0\"/></radialGradient>\
+             <filter id=\"{id}-sh\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"2.4\"/></filter>\
+             <clipPath id=\"{id}-sk\"><path d=\"{skull}\"/></clipPath>"
+        ));
+        let fur = format!("url(#{id}-fur)");
+        let lt = format!("url(#{id}-lt)");
+        let marking = pal.marking.filter(|_| !fig.markings.is_empty());
+        let markings = |fill: &str| -> String {
+            fig.markings
+                .iter()
+                .map(|prim| prim.svg(&format!(" fill=\"{fill}\"")))
+                .collect()
+        };
+
+        let mut body = String::new();
+        body.push_str(&self.background());
+        let scale = fit(self.m, o);
+        let (tx, ty) = (50.0 * (1.0 - scale), 54.0 * (1.0 - scale));
+        write!(
+            body,
+            "<g transform=\"translate({} {}) scale({})\"><g data-part=\"body\">",
+            n(tx),
+            n(ty),
+            n(scale)
+        )
+        .expect("write to String");
+        write!(body, "<path data-part=\"shadow\" d=\"{head}\" transform=\"translate(0 2.6)\" fill=\"{}\" opacity=\".4\" filter=\"url(#{id}-sh)\"/>", hex(pal.shadow)).expect("write to String");
+        body.push_str("<g data-part=\"head\">");
+        for (i, ear) in fig.rig.ears.iter().enumerate() {
+            let d = ear.d();
+            let pivot = fig.rig.pivots[i];
+            self.def(format!("<clipPath id=\"{id}-ea{i}\"><path d=\"{d}\"/></clipPath>"));
+            write!(
+                body,
+                "<g data-part=\"ear\" data-side=\"{i}\" data-x=\"{}\" data-y=\"{}\" data-ix=\"{}\" data-iy=\"{}\"><path d=\"{d}\" fill=\"{fur}\"/><path d=\"{d}\" fill=\"{lt}\"/>",
+                n(pivot.x),
+                n(pivot.y),
+                n(fig.rig.inner_pivots[i].x),
+                n(fig.rig.inner_pivots[i].y)
+            )
+            .expect("write to String");
+            if let Some(color) = marking {
+                write!(body, "<g clip-path=\"url(#{id}-ea{i})\">{}</g>", markings(&hex(color)))
+                    .expect("write to String");
+            }
+            body.push_str("</g>");
+        }
+        write!(body, "<path d=\"{skull}\" fill=\"{fur}\"/><path d=\"{skull}\" fill=\"{lt}\"/>")
+            .expect("write to String");
+        if let Some(color) = marking {
+            write!(body, "<g clip-path=\"url(#{id}-sk)\">{}</g>", markings(&hex(color)))
+                .expect("write to String");
+        }
+        body.push_str("<g data-part=\"face\">");
+        for side in 0..2 {
+            let on_side = |item: &&Item| {
+                let left = match &item.prim {
+                    Prim::Ellipse { c, .. } => c.x < 50.0,
+                    Prim::Path(path) => path.d().split(['M', ' ']).nth(1).and_then(|x| x.parse::<f64>().ok()).unwrap_or(50.0) < 50.0,
+                };
+                left == (side == 0)
+            };
+            let whiskers: String = fig
+                .behind
+                .iter()
+                .filter(|item| item.role == Role::Whisker)
+                .filter(on_side)
+                .map(|item| self.item(item))
+                .collect();
+            if !whiskers.is_empty() {
+                write!(body, "<g data-part=\"whiskers\" data-side=\"{side}\">{whiskers}</g>")
+                    .expect("write to String");
+            }
+        }
+        let blush: String = fig
+            .behind
+            .iter()
+            .filter(|item| item.role == Role::Blush)
+            .map(|item| self.item(item))
+            .collect();
+        write!(body, "<g data-part=\"blush\">{blush}</g>").expect("write to String");
+        let inner = |role: Role| {
+            matches!(role, Role::Pupil | Role::Slit)
+                || (role == Role::Highlight && self.m.eyes == crate::traits::EyeStyle::Pupil)
+        };
+        for (i, eye) in fig.eyes.iter().enumerate() {
+            let Some(Prim::Ellipse { c, rx, ry, rot }) = eye.first().map(|item| item.prim.clone())
+            else {
+                continue;
+            };
+            let shape = Prim::Ellipse { c, rx, ry, rot }.svg("");
+            let wider = Prim::Ellipse {
+                c,
+                rx: rx + 1.0,
+                ry: ry + 1.0,
+                rot,
+            }
+            .svg("");
+            self.def(format!(
+                "<clipPath id=\"{id}-e{i}\">{shape}</clipPath><clipPath id=\"{id}-l{i}\">{wider}</clipPath>"
+            ));
+            write!(
+                body,
+                "<g data-part=\"eye\" data-side=\"{i}\" data-x=\"{}\" data-y=\"{}\" data-rx=\"{}\" data-ry=\"{}\"><g data-part=\"look\">",
+                n(c.x),
+                n(c.y),
+                n(rx),
+                n(ry)
+            )
+            .expect("write to String");
+            for item in eye.iter().filter(|item| !inner(item.role)) {
+                body.push_str(&self.item(item));
+            }
+            let pupil: String = eye
+                .iter()
+                .filter(|item| inner(item.role))
+                .map(|item| self.item(item))
+                .collect();
+            if !pupil.is_empty() {
+                write!(body, "<g data-part=\"pupil\" clip-path=\"url(#{id}-e{i})\">{pupil}</g>")
+                    .expect("write to String");
+            }
+            let clip = format!("clip-path=\"url(#{id}-l{i})\"");
+            write!(
+                body,
+                "<g {clip}><path data-part=\"lid\" fill=\"{fur}\"/><path data-part=\"lid\" fill=\"{lt}\"/><path data-part=\"lid-low\" fill=\"{fur}\"/><path data-part=\"lid-low\" fill=\"{lt}\"/></g><path data-part=\"lash\" fill=\"none\" stroke=\"{}\" stroke-width=\"1.7\" stroke-linecap=\"round\" opacity=\"0\"/></g></g>",
+                hex(pal.eye[0])
+            )
+            .expect("write to String");
+        }
+        let nose: String = fig
+            .front
+            .iter()
+            .filter(|item| item.role == Role::Nose)
+            .map(|item| self.item(item))
+            .collect();
+        write!(body, "<g data-part=\"nose\">{nose}</g>").expect("write to String");
+        let mouth: String = fig
+            .front
+            .iter()
+            .filter(|item| {
+                matches!(
+                    item.role,
+                    Role::MouthLine | Role::MouthInside | Role::Tongue | Role::Fang
+                )
+            })
+            .map(|item| self.item(item))
+            .collect();
+        write!(body, "<g data-part=\"mouth\">{mouth}</g>").expect("write to String");
+        self.def(format!(
+            "<clipPath id=\"{id}-mc\"><path data-part=\"mouth-shape\"/></clipPath>"
+        ));
+        write!(
+            body,
+            "<g data-part=\"talk\" opacity=\"0\"><path data-part=\"mouth-shape\" fill=\"{}\"/><ellipse data-part=\"tongue\" clip-path=\"url(#{id}-mc)\" cx=\"50\" cy=\"76\" rx=\"3.4\" ry=\"2.6\" fill=\"{}\"/><path data-part=\"mouth-shape\" fill=\"none\" stroke=\"{}\" stroke-width=\".9\" stroke-linejoin=\"round\"/></g>",
+            hex(pal.mouth_inside),
+            hex(pal.tongue),
+            hex(pal.mouth_line)
+        )
+        .expect("write to String");
+        body.push_str("</g></g></g></g>");
+
+        let clip = matches!(o.background, Background::Rounded | Background::Circle);
+        if clip {
+            let shape = frame_shape(o.background, "").expect("rounded and circle have a frame");
+            self.def(format!("<clipPath id=\"{id}-fr\">{shape}</clipPath>"));
+        }
+        let mut out = open_svg(o, "0 0 100 100");
+        write!(out, "<defs>{}</defs>", self.defs).expect("write to String");
         if clip {
             write!(out, "<g clip-path=\"url(#{id}-fr)\">{body}</g>").expect("write to String");
         } else {

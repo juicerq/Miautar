@@ -35,7 +35,7 @@ impl P {
         )
     }
 
-    fn lerp(self, other: P, t: f64) -> P {
+    pub(crate) fn lerp(self, other: P, t: f64) -> P {
         p(
             self.x + (other.x - self.x) * t,
             self.y + (other.y - self.y) * t,

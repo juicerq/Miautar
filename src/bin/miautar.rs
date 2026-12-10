@@ -179,6 +179,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Cli>, String> 
             }
             "--title" => cli.options.title = Some(take(&flag)?),
             "--animate" => cli.options.animate = true,
+            "--rig" => cli.options.rig = true,
             "--no-normalize" => cli.config.normalize = false,
             "--mixed" => cli.config.mixed = true,
             "--no-contrast" => cli.options.contrast = false,
