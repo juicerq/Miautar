@@ -89,13 +89,13 @@ macro_rules! banded {
 }
 
 banded!(Fur, "fur", {
-    Midnight = "midnight": 0.30,
-    Charcoal = "charcoal": 0.40,
-    Cocoa = "cocoa": 0.50,
-    Ginger = "ginger": 0.65,
-    Cream = "cream": 0.75,
-    Silver = "silver": 0.85,
-    Snow = "snow": 0.93,
+    Midnight = "midnight": 0.18,
+    Charcoal = "charcoal": 0.27,
+    Cocoa = "cocoa": 0.37,
+    Ginger = "ginger": 0.55,
+    Cream = "cream": 0.68,
+    Silver = "silver": 0.79,
+    Snow = "snow": 0.89,
     Lilac = "lilac": 1.0,
 });
 

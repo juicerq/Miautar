@@ -68,9 +68,9 @@ fn tone(fur: Fur, h: f64) -> [Oklch; 2] {
 }
 
 fn backdrop_hue(h: f64) -> f64 {
-    let squeezed = crate::math::rem_euclid(h, 360.0) * 315.0 / 360.0;
-    if squeezed >= 75.0 {
-        squeezed + 45.0
+    let squeezed = crate::math::rem_euclid(h, 360.0) * 270.0 / 360.0;
+    if squeezed >= 55.0 {
+        squeezed + 90.0
     } else {
         squeezed
     }
@@ -112,6 +112,8 @@ impl Palette {
         let mut bg = match o.style {
             Style::Ink => [k(0.965, 0.015, 85.0), k(0.88, 0.06, bh)],
             Style::Sticker => [k(0.94, 0.035, bh), k(0.84, 0.06, bh)],
+            Style::Clay if light => [k(0.76, 0.09, bh), k(0.66, 0.11, bh)],
+            Style::Clay => [k(0.95, 0.03, bh), k(0.87, 0.05, bh)],
             _ if light => [k(0.62, 0.11, bh), k(0.50, 0.13, bh)],
             _ => [k(0.84, 0.075, bh), k(0.72, 0.12, bh)],
         };

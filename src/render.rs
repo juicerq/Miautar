@@ -367,10 +367,10 @@ impl Renderer<'_> {
             }
             Style::Clay => {
                 let (hi, lo, mid) = (hex(pal.clay[0]), hex(pal.clay[1]), hex(pal.fur_flat));
-                let (inner, rim) = if pal.light {
-                    ("0.18", "0.55")
+                let (inner, rim, gloss) = if pal.light {
+                    ("0.18", "0.55", "0.7")
                 } else {
-                    ("0.35", "0.3")
+                    ("0.35", "0.3", "0.35")
                 };
                 self.def(format!(
                     "<radialGradient id=\"{id}-fur\" gradientUnits=\"userSpaceOnUse\" cx=\"40\" cy=\"38\" r=\"58\"><stop offset=\"0\" stop-color=\"{hi}\"/><stop offset=\".55\" stop-color=\"{mid}\"/><stop offset=\"1\" stop-color=\"{lo}\"/></radialGradient>\
@@ -378,7 +378,7 @@ impl Renderer<'_> {
                      <filter id=\"{id}-in\"><feGaussianBlur stdDeviation=\"2.2\"/></filter>"
                 ));
                 self.def(clip_head.clone());
-                write!(body, "<ellipse cx=\"50\" cy=\"93\" rx=\"30\" ry=\"4.5\" fill=\"{}\" opacity=\".45\" filter=\"url(#{id}-sh)\"/>", hex(pal.shadow)).expect("write to String");
+                write!(body, "<ellipse cx=\"52\" cy=\"94\" rx=\"34\" ry=\"5.5\" fill=\"{}\" opacity=\".55\" filter=\"url(#{id}-sh)\"/>", hex(pal.shadow)).expect("write to String");
                 write!(
                     body,
                     "<path d=\"{head}\" fill=\"url(#{id}-fur)\"/><g clip-path=\"url(#{id}-hd)\">"
@@ -387,7 +387,7 @@ impl Renderer<'_> {
                 if let Some(color) = marking {
                     body.push_str(&markings_markup(&hex(color)));
                 }
-                write!(body, "<path d=\"{head}\" fill=\"none\" stroke=\"#000\" stroke-opacity=\"{inner}\" stroke-width=\"6\" filter=\"url(#{id}-in)\" transform=\"translate(0 -1.5)\"/><path d=\"{head}\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\"{rim}\" stroke-width=\"3\" filter=\"url(#{id}-in)\" transform=\"translate(1.5 3)\"/></g>").expect("write to String");
+                write!(body, "<path d=\"{head}\" fill=\"none\" stroke=\"#000\" stroke-opacity=\"{inner}\" stroke-width=\"6\" filter=\"url(#{id}-in)\" transform=\"translate(0 -1.5)\"/><path d=\"{head}\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\"{rim}\" stroke-width=\"3\" filter=\"url(#{id}-in)\" transform=\"translate(1.5 3)\"/><ellipse cx=\"35\" cy=\"35\" rx=\"9\" ry=\"5\" transform=\"rotate(-30 35 35)\" fill=\"#fff\" opacity=\"{gloss}\" filter=\"url(#{id}-in)\"/></g>").expect("write to String");
             }
             Style::Pixel => unreachable!("pixel style is rendered by the pixel module"),
         }
