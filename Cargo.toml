@@ -1,0 +1,39 @@
+[package]
+name = "miautar"
+version = "0.1.0"
+edition = "2024"
+description = "Deterministic cat avatars from any name"
+license = "MIT"
+
+[dependencies]
+resvg = { version = "0.51.0", optional = true, default-features = false }
+unicode-normalization = { version = "0.1.26", optional = true }
+
+[features]
+default = ["nfc"]
+nfc = ["dep:unicode-normalization"]
+png = ["dep:resvg"]
+cli = ["png"]
+
+[[bin]]
+name = "miautar"
+required-features = ["cli"]
+
+[[example]]
+name = "gallery"
+required-features = ["png"]
+
+[[example]]
+name = "readme"
+required-features = ["png"]
+
+[workspace]
+members = ["bindings/wasm"]
+
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

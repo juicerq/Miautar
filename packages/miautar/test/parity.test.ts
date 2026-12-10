@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { describe, expect, it } from "vitest"
+
+import { type Options, type TraitOverrides, load } from "../src/index.js"
+
+interface Case {
+  readonly name: string
+  readonly config: { readonly normalize: boolean; readonly hue: number | null; readonly traits: Record<string, Array<number>> }
+  readonly options: {
+    readonly style: string
+    readonly background: string
+    readonly backgroundColor: string | null
+    readonly expression: string
+    readonly size: number | null
+    readonly title: string | null
+    readonly animate: boolean
+    readonly contrast: boolean
+    readonly idPrefix: string | null
+  }
+  readonly traits: Record<string, unknown>
+  readonly svg: string
+  readonly dataUri: string | null
+}
+
+const vectors: { generation: number; cases: Array<Case> } = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "..", "..", "vectors", "gen1.json"), "utf8"),
+)
+
+const toOptions = (c: Case): Options => ({
+  normalize: c.config.normalize,
+  ...(c.config.hue === null ? {} : { hue: c.config.hue }),
+  traits: c.config.traits as TraitOverrides,
+  style: c.options.style as Options["style"] & string,
+  background: c.options.background as Options["background"] & string,
+  expression: c.options.expression as Options["expression"] & string,
+  animate: c.options.animate,
+  contrast: c.options.contrast,
+  ...(c.options.backgroundColor === null ? {} : { backgroundColor: c.options.backgroundColor }),
+  ...(c.options.size === null ? {} : { size: c.options.size }),
+  ...(c.options.title === null ? {} : { title: c.options.title }),
+  ...(c.options.idPrefix === null ? {} : { idPrefix: c.options.idPrefix }),
+})
+
+describe("parity with the native Rust renderer", async () => {
+  const miautar = await load()
+
+  it("covers the whole corpus", () => {
+    expect(vectors.generation).toBe(1)
+    expect(vectors.cases.length).toBeGreaterThan(300)
+  })
+
+  it.each(vectors.cases.map((c, index) => [index, c] as const))("case %i renders byte for byte", (_, c) => {
+    const options = toOptions(c)
+    expect(miautar.svg(c.name, options)).toBe(c.svg)
+    if (c.dataUri !== null) expect(miautar.dataUri(c.name, options)).toBe(c.dataUri)
+    expect(miautar.traits(c.name, options)).toEqual(c.traits)
+  })
+})

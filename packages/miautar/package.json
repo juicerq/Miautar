@@ -1,0 +1,51 @@
+{
+  "name": "miautar",
+  "version": "0.1.0",
+  "description": "Deterministic cat avatars from any name: the Rust core compiled to WebAssembly, with a plain API and an Effect API.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./effect": {
+      "types": "./dist/effect.d.ts",
+      "default": "./dist/effect.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "avatar",
+    "identicon",
+    "cat",
+    "svg",
+    "wasm",
+    "effect"
+  ],
+  "scripts": {
+    "build:wasm": "bun scripts/build-wasm.ts",
+    "build": "bun run build:wasm && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "pretest": "bun run build:wasm",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.1"
+  },
+  "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.1",
+    "@types/node": "^26.6.12",
+    "effect": "4.2.1",
+    "typescript": "^7",
+    "vitest": "^5"
+  }
+}
