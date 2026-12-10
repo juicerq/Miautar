@@ -19,6 +19,10 @@
     "./effect": {
       "types": "./dist/effect.d.ts",
       "default": "./dist/effect.js"
+    },
+    "./live": {
+      "types": "./dist/live.d.ts",
+      "default": "./dist/live.js"
     }
   },
   "files": [
@@ -37,7 +41,8 @@
     "build": "bun run build:wasm && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "pretest": "bun run build:wasm",
-    "test": "vitest run"
+    "test": "vitest run",
+    "asset:live": "bun scripts/live-asset.ts"
   },
   "peerDependencies": {
     "effect": "^4.2.1"

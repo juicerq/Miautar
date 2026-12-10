@@ -81,7 +81,7 @@ impl Case {
         .expect("write");
         write!(
             out,
-            "\"options\":{{\"style\":{},\"background\":{},\"backgroundColor\":{},\"expression\":{},\"size\":{},\"title\":{},\"animate\":{},\"contrast\":{},\"idPrefix\":{}}},",
+            "\"options\":{{\"style\":{},\"background\":{},\"backgroundColor\":{},\"expression\":{},\"size\":{},\"title\":{},\"animate\":{},\"contrast\":{},\"idPrefix\":{},\"rig\":{}}},",
             string(o.style.name()),
             string(o.background.name()),
             optional(o.background_color, |c| string(&c.to_hex())),
@@ -91,6 +91,7 @@ impl Case {
             o.animate,
             o.contrast,
             optional(o.id_prefix.as_deref(), string),
+            o.rig,
         )
         .expect("write");
         write!(
@@ -215,6 +216,19 @@ fn cases() -> Vec<Case> {
                     options: Options::new().style(style).expression(expression),
                 });
             }
+        }
+    }
+    for (s, style) in Style::ALL.into_iter().enumerate() {
+        for (k, name) in ["rig-a", "rig-b"].into_iter().enumerate() {
+            let mut case = Case::plain(
+                name,
+                Options::new()
+                    .style(style)
+                    .rig(true)
+                    .background(Background::ALL[(s + k) % Background::ALL.len()]),
+            );
+            case.mixed = k == 1;
+            cases.push(case);
         }
     }
     cases.push(Case {

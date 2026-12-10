@@ -66,6 +66,8 @@ pub(crate) struct Rig {
     pub(crate) ears: [Path; 2],
     pub(crate) pivots: [P; 2],
     pub(crate) inner_pivots: [P; 2],
+    pub(crate) skull_outline: Path,
+    pub(crate) ear_outlines: [Path; 2],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -107,7 +109,10 @@ fn taper(top: P, bottom: P, width: f64) -> Prim {
 
 impl Figure {
     pub(crate) fn build(m: &Miautar, expression: Expression, symmetric: bool) -> Self {
-        let pose = expression.pose();
+        Self::posed(m, expression.pose(), symmetric)
+    }
+
+    pub(crate) fn posed(m: &Miautar, pose: Pose, symmetric: bool) -> Self {
         let ear_y = 20.0 - 8.0 * m.ear_height;
         let ear_x = 17.5 + 9.0 * m.ear_spread;
         let cheek_w = 29.5 + 6.0 * m.cheek_width;
@@ -142,7 +147,9 @@ impl Figure {
             .l(base.mirror())
             .c(p(CX + 6.0, top_y - 2.0), p(CX - 6.0, top_y - 2.0), base)
             .z();
-        let rig = rig(a, tip, b, c1, c2, cheek, base, cheek_w, cheek_y, chin_y, top_y);
+        let rig = rig(
+            a, tip, b, c1, c2, cheek, base, cheek_w, cheek_y, chin_y, top_y,
+        );
 
         let markings = markings(m, tip, cheek_w);
         let gap = 11.0 + 4.0 * m.eye_gap;
@@ -313,11 +320,30 @@ fn rig(
     let pivot = p(foot.x, foot.y + 2.0);
     let heel = s.lerp(base, 0.85);
     let inner_pivot = p(heel.x, heel.y + 2.0);
+    let skull_outline = Path::new()
+        .m(s)
+        .c(p123, p23, cheek)
+        .c(
+            p(CX - cheek_w, cheek_y + 18.0),
+            p(CX - 19.5, chin_y),
+            p(CX, chin_y),
+        )
+        .c(
+            p(CX + 19.5, chin_y),
+            p(CX + cheek_w, cheek_y + 18.0),
+            cheek.mirror(),
+        )
+        .c(p23.mirror(), p123.mirror(), s.mirror())
+        .m(base.mirror())
+        .c(p(CX + 6.0, top_y - 2.0), p(CX - 6.0, top_y - 2.0), base);
+    let ear_outline = Path::new().m(base).l(a).q(tip, b).c(p01, p012, s);
     Rig {
         skull,
         ears: [ear.clone(), ear.map(P::mirror)],
         pivots: [pivot, pivot.mirror()],
         inner_pivots: [inner_pivot, inner_pivot.mirror()],
+        skull_outline,
+        ear_outlines: [ear_outline.clone(), ear_outline.map(P::mirror)],
     }
 }
 

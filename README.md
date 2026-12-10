@@ -54,6 +54,21 @@ const avatar = Miautar.svg("bot@example.com")
 const sticker = Miautar.svg("bot@example.com", { style: "sticker" })
 ```
 
+## Live
+
+<p align="center"><img src="assets/live.webp" width="384" alt="Three cats blinking, listening, thinking, talking and reacting"></p>
+
+```ts
+import { live } from "miautar/live"
+
+const cat = live(document.querySelector("#avatar"), "bot@example.com")
+
+cat.set("thinking")
+cat.voice(audio)
+```
+
+The cat blinks, looks around, follows the pointer and reacts when clicked. Set its mood to `idle`, `listening`, `thinking`, `talking`, `happy`, `surprised`, `sad`, `angry` or `sleeping`, and `voice` moves its mouth with any audio element, media stream or Web Audio node. It works in every style, pauses offscreen and holds still for reduced motion.
+
 ## Styles
 
 <p align="center"><img src="assets/styles.svg" alt="Seven cats in each style: glow, sticker, ink, clay and pixel"></p>

@@ -33,6 +33,7 @@ LOOK:
                                 --trait fur=ginger,snow --trait eye.size=0.9
         --title <text>          Accessible name embedded in the SVG
         --animate               Embed a CSS blink (SVG only)
+        --rig                   Tag the moving parts for live animation (SVG only)
         --mixed                 Mix every fur, pattern, eye and mouth instead of the signature cat
         --no-normalize          Hash the name as given (case and spaces kept)
         --no-contrast           Skip the contrast floors

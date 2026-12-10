@@ -1,6 +1,7 @@
 use std::fmt::Write;
 
 use crate::color::Oklch;
+use crate::expression::{Expression, EyeMode, MouthShape, Pose, Prop};
 use crate::figure::{Draw, Figure, Item, Role};
 use crate::geometry::{P, p};
 use crate::miautar::Miautar;
@@ -45,8 +46,7 @@ fn hits(item: &Item, q: P, half_cell: f64) -> bool {
 }
 
 #[allow(clippy::needless_range_loop)]
-pub(crate) fn render(m: &Miautar, o: &Options, pal: &Palette, _id: &str) -> String {
-    let fig = Figure::build(m, o.expression, true);
+fn cells(m: &Miautar, o: &Options, pal: &Palette, fig: &Figure) -> Vec<Vec<Option<Oklch>>> {
     let scale = fit(m, o);
     let (tx, ty) = (50.0 * (1.0 - scale), 54.0 * (1.0 - scale));
     let cell = 100.0 / GRID as f64;
@@ -78,7 +78,7 @@ pub(crate) fn render(m: &Miautar, o: &Options, pal: &Palette, _id: &str) -> Stri
                 if !hits(item, q, half_cell) {
                     return;
                 }
-                if let Some((paint, alpha)) = paint(pal, &fig, item.role) {
+                if let Some((paint, alpha)) = paint(pal, fig, item.role) {
                     color = Some(match color {
                         Some(under) if alpha < 1.0 => under.mix(paint, alpha),
                         _ => paint,
@@ -118,12 +118,12 @@ pub(crate) fn render(m: &Miautar, o: &Options, pal: &Palette, _id: &str) -> Stri
         }
     }
 
-    let backdrop = match o.background {
-        Background::None => None,
-        _ if pal.bg_custom => Some(pal.bg[0]),
-        _ => Some(pal.bg[0].mix(pal.bg[1], 0.5)),
-    };
-    let in_frame = |row: usize, col: usize| {
+    colors
+}
+
+fn frame(o: &Options) -> impl Fn(usize, usize) -> bool + '_ {
+    let cell = 100.0 / GRID as f64;
+    move |row: usize, col: usize| {
         let (x, y) = ((col as f64 + 0.5) * cell, (row as f64 + 0.5) * cell);
         match o.background {
             Background::Circle => crate::math::hypot(x - 50.0, y - 50.0) <= 50.0,
@@ -133,27 +133,21 @@ pub(crate) fn render(m: &Miautar, o: &Options, pal: &Palette, _id: &str) -> Stri
             }
             _ => true,
         }
-    };
+    }
+}
 
+fn runs(color_at: impl Fn(usize, usize) -> Option<Oklch>) -> Vec<(String, String)> {
     let mut runs: Vec<(String, String)> = Vec::new();
     for row in 0..GRID {
         let mut col = 0;
         while col < GRID {
-            let color = if in_frame(row, col) {
-                colors[row][col].or(backdrop)
-            } else {
-                None
-            };
-            let Some(color) = color else {
+            let Some(color) = color_at(row, col) else {
                 col += 1;
                 continue;
             };
             let key = hex(color);
             let start = col;
-            while col < GRID
-                && in_frame(row, col)
-                && colors[row][col].or(backdrop).map(hex).as_deref() == Some(key.as_str())
-            {
+            while col < GRID && color_at(row, col).map(hex).as_deref() == Some(key.as_str()) {
                 col += 1;
             }
             let entry = match runs.iter().position(|(k, _)| *k == key) {
@@ -167,15 +161,115 @@ pub(crate) fn render(m: &Miautar, o: &Options, pal: &Palette, _id: &str) -> Stri
                 .expect("write to String");
         }
     }
+    runs
+}
 
+fn backdrop(o: &Options, pal: &Palette) -> Option<Oklch> {
+    match o.background {
+        Background::None => None,
+        _ if pal.bg_custom => Some(pal.bg[0]),
+        _ => Some(pal.bg[0].mix(pal.bg[1], 0.5)),
+    }
+}
+
+fn open(o: &Options) -> String {
     let mut out = open_svg(o, &format!("0 0 {GRID} {GRID}"));
     out.insert_str(
         out.find(" viewBox").expect("svg has a viewBox"),
         " shape-rendering=\"crispEdges\"",
     );
-    for (color, d) in runs {
+    out
+}
+
+pub(crate) fn render(m: &Miautar, o: &Options, pal: &Palette, _id: &str) -> String {
+    let colors = cells(m, o, pal, &Figure::build(m, o.expression, true));
+    let backdrop = backdrop(o, pal);
+    let in_frame = frame(o);
+    let mut out = open(o);
+    for (color, d) in runs(|row, col| {
+        in_frame(row, col)
+            .then(|| colors[row][col].or(backdrop))
+            .flatten()
+    }) {
         write!(out, "<path fill=\"{color}\" d=\"{d}\"/>").expect("write to String");
     }
     out.push_str("</svg>");
+    out
+}
+
+pub(crate) fn rig(m: &Miautar, o: &Options, pal: &Palette) -> String {
+    let idle = Pose::default();
+    let sprites = [
+        ("idle", idle),
+        (
+            "blink",
+            Pose {
+                eyes: [EyeMode::Happy; 2],
+                ..idle
+            },
+        ),
+        (
+            "talk",
+            Pose {
+                mouth: Some(MouthShape::O),
+                ..idle
+            },
+        ),
+        ("happy", Expression::Happy.pose()),
+        ("surprised", Expression::Surprised.pose()),
+        (
+            "sad",
+            Pose {
+                prop: Prop::None,
+                ..Expression::Sad.pose()
+            },
+        ),
+        (
+            "angry",
+            Pose {
+                prop: Prop::None,
+                ..Expression::Angry.pose()
+            },
+        ),
+        (
+            "sleeping",
+            Pose {
+                prop: Prop::None,
+                ..Expression::Sleepy.pose()
+            },
+        ),
+        (
+            "thinking",
+            Pose {
+                gaze: (0.8, -0.8),
+                lid: Some((0.25, 0.0)),
+                mouth: Some(MouthShape::Smirk),
+                ..idle
+            },
+        ),
+        ("listening", Pose { scale: 1.1, ..idle }),
+    ];
+    let backdrop = backdrop(o, pal);
+    let in_frame = frame(o);
+    let mut out = open(o);
+    out.insert_str(
+        out.find(" viewBox").expect("svg has a viewBox"),
+        " data-miautar=\"rig\"",
+    );
+    for (color, d) in runs(|row, col| in_frame(row, col).then_some(backdrop).flatten()) {
+        write!(out, "<path fill=\"{color}\" d=\"{d}\"/>").expect("write to String");
+    }
+    out.push_str("<g data-part=\"body\">");
+    for (i, (pose, shape)) in sprites.into_iter().enumerate() {
+        let colors = cells(m, o, pal, &Figure::posed(m, shape, true));
+        let hidden = if i == 0 { "" } else { " display=\"none\"" };
+        write!(out, "<g data-part=\"sprite\" data-pose=\"{pose}\"{hidden}>")
+            .expect("write to String");
+        for (color, d) in runs(|row, col| in_frame(row, col).then(|| colors[row][col]).flatten()) {
+            write!(out, "<path fill=\"{color}\" d=\"{d}\"/>").expect("write to String");
+        }
+        out.push_str("</g>");
+    }
+    out.push_str("</g></svg>");
     out
 }

@@ -3,6 +3,7 @@ import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
+import { run } from "../src/core.js"
 import { type Options, type TraitOverrides, dataUri, svg, traits } from "../src/index.js"
 
 interface Case {
@@ -18,6 +19,7 @@ interface Case {
     readonly animate: boolean
     readonly contrast: boolean
     readonly idPrefix: string | null
+    readonly rig: boolean
   }
   readonly traits: Record<string, unknown>
   readonly svg: string
@@ -52,7 +54,8 @@ describe("parity with the native Rust renderer", () => {
 
   it.each(vectors.cases.map((c, index) => [index, c] as const))("case %i renders byte for byte", (_, c) => {
     const options = toOptions(c)
-    expect(svg(c.name, options)).toBe(c.svg)
+    const rendered = c.options.rig ? run("svg", c.name, options, [["rig", "true"]]) : svg(c.name, options)
+    expect(rendered).toBe(c.svg)
     if (c.dataUri !== null) expect(dataUri(c.name, options)).toBe(c.dataUri)
     expect(traits(c.name, options)).toEqual(c.traits)
   })

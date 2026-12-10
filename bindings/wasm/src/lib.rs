@@ -89,6 +89,7 @@ fn request(bytes: &[u8]) -> Result<Request, String> {
             "title" => options.title = Some(value.to_string()),
             "animate" => options.animate = flag(key, value)?,
             "contrast" => options.contrast = flag(key, value)?,
+            "rig" => options.rig = flag(key, value)?,
             "idPrefix" => options.id_prefix = Some(value.to_string()),
             _ => match key.strip_prefix("trait.") {
                 Some(trait_key) if TRAIT_KEYS.contains(&trait_key) => {

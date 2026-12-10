@@ -5,7 +5,7 @@
 ```
 src/                the Rust core
 bindings/wasm/      the WebAssembly bridge: a small C ABI, no wasm-bindgen
-packages/miautar/   the npm package: plain API, Effect API, generated vocabulary
+packages/miautar/   the npm package: plain API, Effect API, live runtime, generated vocabulary
 vectors/gen1.json   reference renders both languages must reproduce
 tests/golden/       the frozen generation 1 corpus
 examples/           the gallery and the README assets
@@ -18,6 +18,7 @@ cargo test --all-features
 cd packages/miautar && bun install && bun run test
 cargo run --release --features png --example gallery -- /var/tmp/miautar-gallery
 cargo run --release --features png --example readme
+cd packages/miautar && TMPDIR=/var/tmp bun run asset:live
 ```
 
 The npm build needs the `wasm32-unknown-unknown` Rust target and `wasm-opt` from binaryen. It compiles the bridge, optimizes it, embeds it as base64, and regenerates the TypeScript vocabulary from the core, so the types never drift from Rust.
@@ -35,6 +36,12 @@ Change the golden and vector files only when a change is meant to redraw existin
 ```sh
 MIAUTAR_BLESS=1 cargo test --test golden --test vectors
 ```
+
+## Live avatars
+
+`Options::rig(true)` renders the cat at rest with every moving part tagged by `data-part`: the ears with their pivots, the skull, the face, each eye with its lids, the nose and a live mouth. Pixel rigs carry one sprite per pose instead. The rig must look like the static avatar at rest, which `tests/rig.rs` checks pixel by pixel.
+
+`packages/miautar/src/live/motion.ts` is the motion model: springs, moods, blinks, saccades and voice, with no DOM, so it is tested on its own. `view.ts` writes a pose into a rig, and `live.ts` mounts cats and drives them from one shared animation frame loop. `asset:live` renders the README animation from the same code with headless Chrome and ImageMagick.
 
 ## Tuning
 

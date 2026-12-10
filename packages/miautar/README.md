@@ -36,6 +36,30 @@ const program = Effect.gen(function* () {
 - `svg`, `dataUri` and `traits` return Effects that need no layer and fail with a typed `RenderError` instead of throwing.
 - `OptionsSchema` and `decodeOptions(input)` validate untrusted input, such as a JSON body, into `Options`.
 
+## Live
+
+```ts
+import { live } from "miautar/live"
+
+const cat = live(document.querySelector("#avatar"), "bot@example.com", { style: "glow", mood: "idle" })
+
+cat.set("listening")
+const stop = cat.voice(audioElement)
+cat.boop()
+cat.destroy()
+```
+
+| Member | Does |
+| --- | --- |
+| `set(mood)` | `idle`, `listening`, `thinking`, `talking`, `happy`, `surprised`, `sad`, `angry`, `sleeping` |
+| `voice(source)` | moves the mouth with an `HTMLMediaElement`, `MediaStream` or `AudioNode`; returns a function that stops listening |
+| `speak(level, tone?)` | drives the mouth yourself, `level` and `tone` from 0 to 1 |
+| `look(x, y)` / `release()` | points the gaze, from -1 to 1, or hands it back to the pointer |
+| `boop()` | the reaction a click plays |
+| `destroy()` | stops the animation |
+
+`live` accepts every render option plus `mood`, `follow: false` to ignore the pointer and `boop: false` to ignore clicks. All cats on a page share one animation frame loop, pause when scrolled offscreen and hold still under `prefers-reduced-motion`. In Effect, `Miautar.live(element, name)` is a scoped resource that destroys the cat when the scope closes.
+
 ## Options
 
 | Option | Values |
@@ -58,4 +82,4 @@ const program = Effect.gen(function* () {
 
 ## Size
 
-The core is about 127 KB of WebAssembly (55 KB gzipped), embedded in the package as base64 so it works in Node, Bun, Deno, browsers and edge runtimes without bundler configuration. React Native's Hermes has no WebAssembly and is not supported.
+The core is about 152 KB of WebAssembly (64 KB gzipped), embedded in the package as base64 so it works in Node, Bun, Deno, browsers and edge runtimes without bundler configuration. React Native's Hermes has no WebAssembly and is not supported.

@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Schema, type Scope } from "effect"
 
 import {
   type Identity,
@@ -14,6 +14,9 @@ import {
   traitKeys,
   traits as plainTraits,
 } from "./index.js"
+import { type Live, type LiveOptions, live as mount } from "./live.js"
+
+export type { Live, LiveOptions, Mood } from "./live.js"
 
 export type { Identity, Options, TraitKey, TraitOverrides, Traits } from "./index.js"
 export { backgrounds, expressions, generation, styles, traitKeys, traitNames, version } from "./index.js"
@@ -70,3 +73,12 @@ export const svg: (name: string, options?: Options) => Effect.Effect<string, Ren
 export const dataUri: (name: string, options?: Options) => Effect.Effect<string, RenderError> = attempt(plainDataUri)
 
 export const traits: (name: string, identity?: Identity) => Effect.Effect<Traits, RenderError> = attempt(plainTraits)
+
+export const live = (target: Element, name: string, options?: LiveOptions): Effect.Effect<Live, RenderError, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.try({
+      try: () => mount(target, name, options),
+      catch: (cause) => new RenderError({ name, message: cause instanceof MiautarError ? cause.message : String(cause) }),
+    }),
+    (cat) => Effect.sync(() => cat.destroy()),
+  )
