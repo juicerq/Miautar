@@ -30,30 +30,28 @@ npm install miautar
 **Rust**
 
 ```rust
-use miautar::{Expression, Miautar, Options, Style};
+use miautar::{Options, Style};
 
-let svg = Miautar::new("bot@example.com")
-    .render(&Options::new().style(Style::Sticker).expression(Expression::Wink));
+let avatar = miautar::svg("bot@example.com");
+let sticker = miautar::render("bot@example.com", &Options::new().style(Style::Sticker));
 ```
 
 **TypeScript**
 
 ```ts
-import { load } from "miautar"
+import { svg } from "miautar"
 
-const miautar = await load()
-const svg = miautar.svg("bot@example.com", { style: "sticker", expression: "wink" })
+const avatar = svg("bot@example.com")
+const sticker = svg("bot@example.com", { style: "sticker" })
 ```
 
 **Effect**
 
 ```ts
-import { Effect } from "effect"
-import { Miautar } from "miautar/effect"
+import * as Miautar from "miautar/effect"
 
-const svg = Miautar.svg("bot@example.com", { style: "sticker", expression: "wink" }).pipe(
-  Effect.provide(Miautar.layer),
-)
+const avatar = Miautar.svg("bot@example.com")
+const sticker = Miautar.svg("bot@example.com", { style: "sticker" })
 ```
 
 ## Styles

@@ -8,37 +8,32 @@ This package is the Miautar Rust core compiled to WebAssembly, so it renders exa
 npm install miautar
 ```
 
-## Plain API
+## Usage
 
 ```ts
-import { load } from "miautar"
+import { dataUri, svg, traits } from "miautar"
 
-const miautar = await load()
-
-const svg = miautar.svg("bot@example.com", { style: "sticker", expression: "wink", size: 64 })
-const src = miautar.dataUri("bot@example.com")
-const traits = miautar.traits("bot@example.com")
+const avatar = svg("bot@example.com", { style: "sticker", expression: "wink", size: 64 })
+const src = dataUri("bot@example.com")
+const cat = traits("bot@example.com")
 ```
 
-`load()` instantiates the embedded WebAssembly once and returns the same renderer on every call; rendering after that is synchronous. Invalid options throw a `MiautarError`.
+Every call is synchronous. The embedded WebAssembly is compiled on the first call and reused after that. Invalid options throw a `MiautarError`.
 
-## Effect API
+## Effect
 
 ```ts
 import { Effect } from "effect"
-import { Miautar } from "miautar/effect"
+import * as Miautar from "miautar/effect"
 
 const program = Effect.gen(function* () {
-  const svg = yield* Miautar.svg("bot@example.com", { style: "clay", expression: "love" })
-  const traits = yield* Miautar.traits("bot@example.com")
-  return { svg, traits }
+  const avatar = yield* Miautar.svg("bot@example.com", { style: "clay", expression: "love" })
+  const cat = yield* Miautar.traits("bot@example.com")
+  return { avatar, cat }
 })
-
-Effect.runPromise(program.pipe(Effect.provide(Miautar.layer)))
 ```
 
-- `Miautar.layer` loads the core once and fails with `LoadError` if WebAssembly is unavailable.
-- Every method fails with a typed `RenderError` instead of throwing.
+- `svg`, `dataUri` and `traits` return Effects that need no layer and fail with a typed `RenderError` instead of throwing.
 - `OptionsSchema` and `decodeOptions(input)` validate untrusted input, such as a JSON body, into `Options`.
 
 ## Options

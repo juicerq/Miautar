@@ -1,25 +1,22 @@
-import { Context, Effect, Layer, Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 import {
   type Identity,
-  type Renderer,
   MiautarError,
   type Options,
   type TraitOverrides,
   type Traits,
   backgrounds,
+  dataUri as plainDataUri,
   expressions,
-  load,
   styles,
+  svg as plainSvg,
   traitKeys,
+  traits as plainTraits,
 } from "./index.js"
 
 export type { Identity, Options, TraitKey, TraitOverrides, Traits } from "./index.js"
 export { backgrounds, expressions, generation, styles, traitKeys, traitNames, version } from "./index.js"
-
-export class LoadError extends Schema.TaggedError<LoadError>()("LoadError", {
-  message: Schema.String,
-}) {}
 
 export class RenderError extends Schema.TaggedError<RenderError>()("RenderError", {
   name: Schema.String,
@@ -59,39 +56,16 @@ export const decodeOptions = (input: unknown): Effect.Effect<Options, RenderErro
     Effect.mapError((error) => new RenderError({ name: "", message: error.message })),
   )
 
-export class Miautar extends Context.Service<
-  Miautar,
-  {
-    readonly svg: (name: string, options?: Options) => Effect.Effect<string, RenderError>
-    readonly dataUri: (name: string, options?: Options) => Effect.Effect<string, RenderError>
-    readonly traits: (name: string, identity?: Identity) => Effect.Effect<Traits, RenderError>
-  }
->()("miautar/Miautar") {
-  static readonly layer: Layer.Layer<Miautar, LoadError> = Layer.effect(
-    Miautar,
-    Effect.tryPromise({
-      try: load,
-      catch: (cause) => new LoadError({ message: cause instanceof Error ? cause.message : String(cause) }),
-    }).pipe(Effect.map(fromRenderer)),
-  )
+const attempt =
+  <A extends ReadonlyArray<unknown>, B>(f: (name: string, ...rest: A) => B) =>
+  (name: string, ...rest: A): Effect.Effect<B, RenderError> =>
+    Effect.try({
+      try: () => f(name, ...rest),
+      catch: (cause) => new RenderError({ name, message: cause instanceof MiautarError ? cause.message : String(cause) }),
+    })
 
-  static readonly svg = (name: string, options?: Options) => Miautar.use((m) => m.svg(name, options))
-  static readonly dataUri = (name: string, options?: Options) => Miautar.use((m) => m.dataUri(name, options))
-  static readonly traits = (name: string, identity?: Identity) => Miautar.use((m) => m.traits(name, identity))
-}
+export const svg: (name: string, options?: Options) => Effect.Effect<string, RenderError> = attempt(plainSvg)
 
-function fromRenderer(renderer: Renderer): Miautar["Service"] {
-  const attempt =
-    <A extends ReadonlyArray<unknown>, B>(f: (name: string, ...rest: A) => B) =>
-    (name: string, ...rest: A): Effect.Effect<B, RenderError> =>
-      Effect.try({
-        try: () => f(name, ...rest),
-        catch: (cause) =>
-          new RenderError({ name, message: cause instanceof MiautarError ? cause.message : String(cause) }),
-      })
-  return {
-    svg: attempt((name, options?: Options) => renderer.svg(name, options)),
-    dataUri: attempt((name, options?: Options) => renderer.dataUri(name, options)),
-    traits: attempt((name, identity?: Identity) => renderer.traits(name, identity)),
-  }
-}
+export const dataUri: (name: string, options?: Options) => Effect.Effect<string, RenderError> = attempt(plainDataUri)
+
+export const traits: (name: string, identity?: Identity) => Effect.Effect<Traits, RenderError> = attempt(plainTraits)

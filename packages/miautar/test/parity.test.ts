@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import { type Options, type TraitOverrides, load } from "../src/index.js"
+import { type Options, type TraitOverrides, dataUri, svg, traits } from "../src/index.js"
 
 interface Case {
   readonly name: string
@@ -43,9 +43,7 @@ const toOptions = (c: Case): Options => ({
   ...(c.options.idPrefix === null ? {} : { idPrefix: c.options.idPrefix }),
 })
 
-describe("parity with the native Rust renderer", async () => {
-  const miautar = await load()
-
+describe("parity with the native Rust renderer", () => {
   it("covers the whole corpus", () => {
     expect(vectors.generation).toBe(1)
     expect(vectors.cases.length).toBeGreaterThan(300)
@@ -53,8 +51,8 @@ describe("parity with the native Rust renderer", async () => {
 
   it.each(vectors.cases.map((c, index) => [index, c] as const))("case %i renders byte for byte", (_, c) => {
     const options = toOptions(c)
-    expect(miautar.svg(c.name, options)).toBe(c.svg)
-    if (c.dataUri !== null) expect(miautar.dataUri(c.name, options)).toBe(c.dataUri)
-    expect(miautar.traits(c.name, options)).toEqual(c.traits)
+    expect(svg(c.name, options)).toBe(c.svg)
+    if (c.dataUri !== null) expect(dataUri(c.name, options)).toBe(c.dataUri)
+    expect(traits(c.name, options)).toEqual(c.traits)
   })
 })

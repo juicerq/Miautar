@@ -40,8 +40,8 @@ export const decodeBase64 = (text: string): Uint8Array => {
   return bytes
 }
 
-export const instantiate = async (bytes: Uint8Array): Promise<Engine> => {
-  const { instance } = await WebAssembly.instantiate(bytes as Uint8Array<ArrayBuffer>, {})
+export const instantiate = (bytes: Uint8Array): Engine => {
+  const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes as Uint8Array<ArrayBuffer>), {})
   const exports = instance.exports as unknown as Exports
   return {
     call: (fields) => {

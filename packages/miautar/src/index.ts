@@ -63,12 +63,6 @@ export interface Traits {
   readonly blush: boolean
 }
 
-export interface Renderer {
-  readonly svg: (name: string, options?: Options) => string
-  readonly dataUri: (name: string, options?: Options) => string
-  readonly traits: (name: string, identity?: Identity) => Traits
-}
-
 export class MiautarError extends Error {
   override readonly name = "MiautarError"
 }
@@ -127,22 +121,17 @@ const parseTraits = (text: string): Traits => {
   }
 }
 
-export const fromEngine = (engine: Engine): Renderer => {
-  const run = (command: string, name: string, options: Options) => {
-    const reply = engine.call(request(command, name, options))
-    if (!reply.ok) throw new MiautarError(reply.message)
-    return reply.value
-  }
-  return {
-    svg: (name, options = {}) => run("svg", name, options),
-    dataUri: (name, options = {}) => run("dataUri", name, options),
-    traits: (name, identity = {}) => parseTraits(run("describe", name, identity)),
-  }
+let engine: Engine | undefined
+
+const run = (command: string, name: string, options: Options): string => {
+  engine ??= instantiate(decodeBase64(wasm))
+  const reply = engine.call(request(command, name, options))
+  if (!reply.ok) throw new MiautarError(reply.message)
+  return reply.value
 }
 
-let loading: Promise<Renderer> | undefined
+export const svg = (name: string, options: Options = {}): string => run("svg", name, options)
 
-export const load = (): Promise<Renderer> => {
-  loading ??= instantiate(decodeBase64(wasm)).then(fromEngine)
-  return loading
-}
+export const dataUri = (name: string, options: Options = {}): string => run("dataUri", name, options)
+
+export const traits = (name: string, identity: Identity = {}): Traits => parseTraits(run("describe", name, identity))
