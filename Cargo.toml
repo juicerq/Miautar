@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 description = "Deterministic cat avatars from any name"
 license = "MIT"
+repository = "https://github.com/juicerq/Miautar"
+readme = "README.md"
+keywords = ["avatar", "identicon", "svg", "cat", "deterministic"]
+categories = ["graphics", "multimedia::images"]
+include = ["/src", "/README.md", "/LICENSE"]
 
 [dependencies]
 resvg = { version = "0.51.0", optional = true, default-features = false }

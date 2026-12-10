@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "description": "Deterministic cat avatars from any name: the Rust core compiled to WebAssembly, with a plain API and an Effect API.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juicerq/Miautar.git",
+    "directory": "packages/miautar"
+  },
+  "homepage": "https://github.com/juicerq/Miautar#readme",
   "type": "module",
   "sideEffects": false,
   "exports": {

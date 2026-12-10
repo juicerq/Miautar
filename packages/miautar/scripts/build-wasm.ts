@@ -70,7 +70,7 @@ const vocabulary = [
 
 if (!existsSync(generated)) mkdirSync(generated, { recursive: true })
 writeFileSync(join(generated, "vocabulary.ts"), vocabulary)
-writeFileSync(join(generated, "wasm.ts"), `export const wasm = ${JSON.stringify(Buffer.from(bytes).toString("base64"))}\n`)
+writeFileSync(join(generated, "wasm.ts"), `export const wasm: string = ${JSON.stringify(Buffer.from(bytes).toString("base64"))}\n`)
 
 const gzipped = gzipSync(bytes, { level: 9 }).length
 console.log(`miautar core: ${bytes.length} bytes, ${gzipped} gzipped, ${imports.length} imports`)
