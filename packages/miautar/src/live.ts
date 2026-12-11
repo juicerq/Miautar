@@ -8,7 +8,7 @@ export interface LiveOptions extends Omit<Options, "expression" | "animate"> {
   readonly mood?: Mood
   readonly follow?: boolean
   readonly boop?: boolean
-  readonly calmFps?: number
+  readonly ambientFps?: number
 }
 
 export type VoiceSource = HTMLMediaElement | MediaStream | AudioNode
@@ -40,6 +40,7 @@ interface Instance {
   readonly gap: number
   visible: boolean
   until: number
+  engaged: number
   wrote: number
   held: Pose | null
   rect: DOMRect | null
@@ -50,6 +51,7 @@ interface Instance {
 
 const TRACK = 1400
 const SETTLE = 2500
+const TAIL = 1500
 
 const active = new Set<Instance>()
 const pointer = { x: 0, y: 0, at: -Infinity }
@@ -67,6 +69,12 @@ const needs = (instance: Instance, now: number) => {
   return instance.follow && now - pointer.at < TRACK + SETTLE
 }
 
+const interactive = (instance: Instance, now: number) =>
+  instance.listener !== null ||
+  instance.manual !== null ||
+  now < instance.engaged ||
+  (instance.follow && now - pointer.at < TRACK + TAIL)
+
 const pending = (now: number) => {
   for (const instance of active) if (needs(instance, now)) return true
   return false
@@ -78,6 +86,11 @@ const wake = () => {
   if (!pending(now)) return
   last = now
   frame = requestAnimationFrame(loop)
+}
+
+const engage = (instance: Instance) => {
+  instance.engaged = performance.now() + TAIL
+  touch(instance)
 }
 
 const touch = (instance: Instance) => {
@@ -183,7 +196,7 @@ function loop(now: number) {
     if (instance.listener) voice = hear(instance.listener)
     else if (instance.spoken && now - instance.spoken.at < 250) voice = instance.spoken
     const pose = instance.motion.tick(dt, look, voice)
-    if (instance.gap > 0 && instance.motion.calm && now - instance.wrote < instance.gap * 0.9) {
+    if (instance.gap > 0 && now - instance.wrote < instance.gap * 0.9 && !interactive(instance, now)) {
       instance.held = pose
       continue
     }
@@ -199,7 +212,7 @@ function loop(now: number) {
 const sources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
 
 export const live = (target: Element, name: string, options: LiveOptions = {}): Live => {
-  const { mood, follow, boop, calmFps, ...render } = options
+  const { mood, follow, boop, ambientFps, ...render } = options
   target.innerHTML = run("svg", name, render, [["rig", "true"]])
   const svg = target.querySelector("svg")
   if (!svg) throw new MiautarError("the core returned no svg")
@@ -211,9 +224,10 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     motion,
     view: view(svg),
     follow: follow ?? true,
-    gap: calmFps === undefined ? 1000 / 30 : calmFps > 0 && Number.isFinite(calmFps) ? 1000 / calmFps : 0,
+    gap: ambientFps === undefined ? 1000 / 30 : ambientFps > 0 && Number.isFinite(ambientFps) ? 1000 / ambientFps : 0,
     visible: true,
     until: 0,
+    engaged: 0,
     wrote: -Infinity,
     held: null,
     rect: null,
@@ -232,7 +246,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   observer?.observe(svg)
   const onClick = () => {
     motion.boop()
-    touch(instance)
+    engage(instance)
   }
   if (boop ?? true) {
     svg.addEventListener("click", onClick)
@@ -281,10 +295,10 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
       instance.listener = null
       void owned?.close()
       unlisten = null
-      touch(instance)
+      engage(instance)
     }
     unlisten = release
-    touch(instance)
+    engage(instance)
     return release
   }
 
@@ -300,15 +314,15 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     boop: onClick,
     look: (x, y) => {
       instance.manual = { x, y }
-      touch(instance)
+      engage(instance)
     },
     release: () => {
       instance.manual = null
-      touch(instance)
+      engage(instance)
     },
     speak: (level, tone = 0.5) => {
       instance.spoken = { level, tone, at: performance.now() }
-      touch(instance)
+      engage(instance)
     },
     voice,
     destroy: () => {
