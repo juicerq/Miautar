@@ -41,7 +41,6 @@ interface Instance {
   visible: boolean
   until: number
   engaged: number
-  wrote: number
   held: Pose | null
   rect: DOMRect | null
   manual: { x: number; y: number } | null
@@ -161,9 +160,24 @@ const hear = (listener: Listener): Voice => {
   }
 }
 
-const flush = (instance: Instance, pose: Pose, now: number) => {
+const clocks = new Map<number, { at: number; stamp: number; due: boolean }>()
+
+const due = (gap: number, now: number) => {
+  let clock = clocks.get(gap)
+  if (!clock) {
+    clock = { at: -Infinity, stamp: -1, due: false }
+    clocks.set(gap, clock)
+  }
+  if (clock.stamp !== now) {
+    clock.stamp = now
+    clock.due = now - clock.at >= gap * 0.9
+    if (clock.due) clock.at = now
+  }
+  return clock.due
+}
+
+const flush = (instance: Instance, pose: Pose) => {
   instance.held = null
-  instance.wrote = now
   instance.view.apply(pose)
 }
 
@@ -173,7 +187,7 @@ function loop(now: number) {
   const tracking = now - pointer.at < 1400
   for (const instance of active) {
     if (!needs(instance, now)) {
-      if (instance.held && instance.visible) flush(instance, instance.held, now)
+      if (instance.held && instance.visible && (instance.gap === 0 || due(instance.gap, now))) flush(instance, instance.held)
       continue
     }
     let look: Look | null = null
@@ -196,14 +210,14 @@ function loop(now: number) {
     if (instance.listener) voice = hear(instance.listener)
     else if (instance.spoken && now - instance.spoken.at < 250) voice = instance.spoken
     const pose = instance.motion.tick(dt, look, voice)
-    if (instance.gap > 0 && now - instance.wrote < instance.gap * 0.9 && !interactive(instance, now)) {
+    if (instance.gap > 0 && !interactive(instance, now) && !due(instance.gap, now)) {
       instance.held = pose
       continue
     }
-    flush(instance, pose, now)
+    flush(instance, pose)
   }
   if (!pending(now)) {
-    for (const instance of active) if (instance.held && instance.visible) flush(instance, instance.held, now)
+    for (const instance of active) if (instance.held && instance.visible) flush(instance, instance.held)
   }
   if (tracking) stale = false
   frame = pending(now) ? requestAnimationFrame(loop) : 0
@@ -228,7 +242,6 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     visible: true,
     until: 0,
     engaged: 0,
-    wrote: -Infinity,
     held: null,
     rect: null,
     manual: null,
