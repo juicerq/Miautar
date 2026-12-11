@@ -1,5 +1,5 @@
 import { MiautarError, type Options, run } from "./core.js"
-import { type Look, type Mood, Motion, moods, type Voice } from "./live/motion.js"
+import { type Look, type Mood, Motion, moods, type Pose, type Voice } from "./live/motion.js"
 import { type View, view } from "./live/view.js"
 
 export { moods, type Mood }
@@ -8,6 +8,7 @@ export interface LiveOptions extends Omit<Options, "expression" | "animate"> {
   readonly mood?: Mood
   readonly follow?: boolean
   readonly boop?: boolean
+  readonly calmFps?: number
 }
 
 export type VoiceSource = HTMLMediaElement | MediaStream | AudioNode
@@ -36,8 +37,11 @@ interface Instance {
   readonly motion: Motion
   readonly view: View
   readonly follow: boolean
+  readonly gap: number
   visible: boolean
   until: number
+  wrote: number
+  held: Pose | null
   rect: DOMRect | null
   manual: { x: number; y: number } | null
   spoken: { level: number; tone: number; at: number } | null
@@ -144,12 +148,21 @@ const hear = (listener: Listener): Voice => {
   }
 }
 
+const flush = (instance: Instance, pose: Pose, now: number) => {
+  instance.held = null
+  instance.wrote = now
+  instance.view.apply(pose)
+}
+
 function loop(now: number) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
   last = now
   const tracking = now - pointer.at < 1400
   for (const instance of active) {
-    if (!needs(instance, now)) continue
+    if (!needs(instance, now)) {
+      if (instance.held && instance.visible) flush(instance, instance.held, now)
+      continue
+    }
     let look: Look | null = null
     if (instance.manual) {
       look = { x: instance.manual.x, y: instance.manual.y, near: false }
@@ -169,7 +182,15 @@ function loop(now: number) {
     let voice: Voice | null = null
     if (instance.listener) voice = hear(instance.listener)
     else if (instance.spoken && now - instance.spoken.at < 250) voice = instance.spoken
-    instance.view.apply(instance.motion.tick(dt, look, voice))
+    const pose = instance.motion.tick(dt, look, voice)
+    if (instance.gap > 0 && instance.motion.calm && now - instance.wrote < instance.gap * 0.9) {
+      instance.held = pose
+      continue
+    }
+    flush(instance, pose, now)
+  }
+  if (!pending(now)) {
+    for (const instance of active) if (instance.held && instance.visible) flush(instance, instance.held, now)
   }
   if (tracking) stale = false
   frame = pending(now) ? requestAnimationFrame(loop) : 0
@@ -178,7 +199,7 @@ function loop(now: number) {
 const sources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
 
 export const live = (target: Element, name: string, options: LiveOptions = {}): Live => {
-  const { mood, follow, boop, ...render } = options
+  const { mood, follow, boop, calmFps, ...render } = options
   target.innerHTML = run("svg", name, render, [["rig", "true"]])
   const svg = target.querySelector("svg")
   if (!svg) throw new MiautarError("the core returned no svg")
@@ -190,8 +211,11 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     motion,
     view: view(svg),
     follow: follow ?? true,
+    gap: calmFps === undefined ? 1000 / 30 : calmFps > 0 && Number.isFinite(calmFps) ? 1000 / calmFps : 0,
     visible: true,
     until: 0,
+    wrote: -Infinity,
+    held: null,
     rect: null,
     manual: null,
     spoken: null,

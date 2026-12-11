@@ -149,6 +149,8 @@ export class Motion {
   private loud = false
   private queue: Array<{ at: number; run: () => void }> = []
   private readonly list: ReadonlyArray<Spring> = Object.values(this.springs)
+  private stirred = 0
+  private quiet = false
   private readonly next = { saccade: 0.4, blink: 1, twitch: 3, sniff: 6, nod: 2, syllable: 0, think: 1.5 }
 
   constructor(
@@ -164,6 +166,14 @@ export class Motion {
     this.reduced = reduced
   }
 
+  get calm(): boolean {
+    return this.quiet
+  }
+
+  private stir(seconds: number) {
+    this.stirred = Math.max(this.stirred, this.time + seconds)
+  }
+
   get mood(): Mood {
     return this.current
   }
@@ -172,6 +182,7 @@ export class Motion {
     if (mood === this.current) return
     const was = this.current
     this.current = mood
+    this.stir(1.5)
     this.next.saccade = this.time
     const s = this.springs
     if (mood === "surprised" && !this.reduced) {
@@ -187,11 +198,13 @@ export class Motion {
 
   blink() {
     this.blinkAt = this.time
+    this.stir(0.25)
   }
 
   boop() {
     const s = this.springs
     this.reactedAt = this.time
+    this.stir(2)
     if (this.reduced) return
     s.squash.velocity -= 2.4
     s.pitch.velocity -= 6
@@ -246,6 +259,7 @@ export class Motion {
       const x = clamp(hx + (far ? this.between(-1, 1) : this.between(-0.3, 0.3)) * spread * 1.2, -1, 1)
       const y = clamp(hy + (far ? this.between(-0.7, 0.7) : this.between(-0.2, 0.2)) * spread, -1, 1)
       if (Math.hypot(x - s.gx.target, y - s.gy.target) > 0.6 && this.random() < 0.45) this.blink()
+      this.stir(0.15)
       s.gx.target = x
       s.gy.target = y
       s.dilate.target = base.dilate ?? 0
@@ -265,6 +279,7 @@ export class Motion {
     s.roll.target = (base.roll ?? 0) + (this.reduced ? 0 : Math.sin(t * 0.45) * 1.6) + s.gx.target * 2.5
 
     if (base.nod && !this.reduced && t >= this.next.nod) {
+      this.stir(0.3)
       s.pitch.velocity += 3.2
       this.next.nod = t + this.between(1.8, 3.4)
     }
@@ -312,6 +327,19 @@ export class Motion {
     s.whisk.target = 0
     for (const spring of this.list) spring.step(dt)
 
+    this.quiet =
+      voice === null &&
+      look === null &&
+      reaction === null &&
+      !speaking &&
+      !base.talk &&
+      !base.bounce &&
+      !base.think &&
+      !base.sleep &&
+      t >= this.stirred &&
+      this.queue.length === 0 &&
+      this.resting()
+
     const breathe = this.reduced ? 0 : Math.sin((t * Math.PI * 2) / (base.sleep ? 4.6 : 3.4)) * (base.breathe ?? 1)
     return {
       time: t,
@@ -341,6 +369,13 @@ export class Motion {
       thinking: base.think === true,
       sleeping: base.sleep === true,
     }
+  }
+
+  private resting() {
+    for (const spring of this.list) {
+      if (Math.abs(spring.velocity) >= 6 || Math.abs(spring.target - spring.value) >= 4) return false
+    }
+    return true
   }
 
   private babble(t: number) {
