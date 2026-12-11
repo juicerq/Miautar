@@ -1,4 +1,4 @@
-export const version = "0.1.0"
+export const version = "0.2.0"
 export const generation = 2
 export const styles = ["glow", "sticker", "ink", "clay", "pixel"] as const
 export const backgrounds = ["none", "square", "rounded", "circle"] as const

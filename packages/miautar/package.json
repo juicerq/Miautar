@@ -1,6 +1,6 @@
 {
   "name": "miautar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Deterministic cat avatars from any name: the Rust core compiled to WebAssembly, with a plain API and an Effect API.",
   "license": "MIT",
   "repository": {
