@@ -1,4 +1,4 @@
-use miautar::{Config, Miautar, Options, Style};
+use miautar::{Config, Ears, Head, Miautar, Options, Overrides, Style, Trait};
 
 const PARTS: [&str; 12] = [
     "body", "head", "ear", "face", "eye", "look", "lid", "lid-low", "lash", "nose", "mouth", "talk",
@@ -26,6 +26,15 @@ fn cats() -> Vec<Miautar> {
             .iter()
             .map(|name| Miautar::with_config(name, &Config::new().mixed(true))),
     );
+    for head in Head::variants() {
+        for ears in Ears::variants() {
+            let overrides = Overrides::new().set(head).set(ears);
+            cats.push(Miautar::with_config(
+                "shape",
+                &Config::new().overrides(overrides),
+            ));
+        }
+    }
     cats
 }
 

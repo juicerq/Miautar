@@ -6,8 +6,8 @@
 src/                the Rust core
 bindings/wasm/      the WebAssembly bridge: a small C ABI, no wasm-bindgen
 packages/miautar/   the npm package: plain API, Effect API, live runtime, generated vocabulary
-vectors/gen1.json   reference renders both languages must reproduce
-tests/golden/       the frozen generation 1 corpus
+vectors/gen2.json   reference renders both languages must reproduce
+tests/golden/       the frozen generation 2 corpus
 examples/           the gallery and the README assets
 ```
 

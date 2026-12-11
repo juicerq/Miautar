@@ -27,7 +27,7 @@ interface Case {
 }
 
 const vectors: { generation: number; cases: Array<Case> } = JSON.parse(
-  readFileSync(join(import.meta.dirname, "..", "..", "..", "vectors", "gen1.json"), "utf8"),
+  readFileSync(join(import.meta.dirname, "..", "..", "..", "vectors", "gen2.json"), "utf8"),
 )
 
 const toOptions = (c: Case): Options => ({
@@ -48,7 +48,7 @@ const toOptions = (c: Case): Options => ({
 
 describe("parity with the native Rust renderer", () => {
   it("covers the whole corpus", () => {
-    expect(vectors.generation).toBe(1)
+    expect(vectors.generation).toBe(2)
     expect(vectors.cases.length).toBeGreaterThan(300)
   })
 

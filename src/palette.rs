@@ -158,27 +158,38 @@ impl Palette {
             _ => {}
         }
 
+        let (fur_high, fur_low) = (fur[0].l.max(fur[1].l), fur[0].l.min(fur[1].l));
+        let lifted = |by: f64| fur[0].with_l(fur_high + by);
+        let sunk = |by: f64| Oklch {
+            l: (fur_low - by).max(0.0),
+            c: fur[0].c + 0.02,
+            ..fur[0]
+        };
         let marking = match m.pattern {
             Pattern::Solid => None,
-            Pattern::Tuxedo if o.style == Style::Ink => Some(k(0.985, 0.008, 85.0)),
-            Pattern::Tuxedo => Some(k(0.96, 0.012, h)),
-            Pattern::Tabby if light => Some(Oklch {
-                l: fur[0].l - 0.2,
-                c: fur[0].c + 0.02,
-                ..fur[0]
-            }),
-            Pattern::Tabby => Some(fur[0].with_l(fur[0].l + 0.14)),
-            Pattern::Points => Some(Oklch {
-                l: (fur[0].l - 0.32).max(0.0),
-                c: fur[0].c + 0.02,
-                ..fur[0]
-            }),
+            Pattern::Tuxedo | Pattern::Blaze if o.style == Style::Ink => {
+                Some(k(0.985, 0.008, 85.0))
+            }
+            Pattern::Tuxedo | Pattern::Blaze => Some(k(0.96, 0.012, h)),
+            Pattern::Tabby if light => Some(sunk(0.2)),
+            Pattern::Tabby => Some(lifted(0.2)),
+            Pattern::Tiger if light => Some(sunk(0.3)),
+            Pattern::Tiger => Some(lifted(0.28)),
+            Pattern::Spots if light => Some(sunk(0.3)),
+            Pattern::Spots => Some(lifted(0.32)),
+            Pattern::Points => Some(sunk(0.32)),
             Pattern::Patch if light => Some(k(0.40, 0.06, 45.0)),
-            Pattern::Patch => Some(k(0.95, 0.012, h)),
+            Pattern::Patch => Some(k(0.72, 0.13, 55.0)),
         }
-        .filter(|color| o.style == Style::Ink || min_contrast(*color, &fur) >= MARKING_FLOOR);
-        let muzzle = match (m.pattern, marking) {
-            (Pattern::Tuxedo, Some(color)) if o.style != Style::Ink => Some(color),
+        .filter(|color| o.style == Style::Ink || min_contrast(*color, &fur) >= MARKING_FLOOR)
+        .map(|color| match custom {
+            Some(surface) if m.pattern.whitens_muzzle() => {
+                ensure_contrast(color, &[surface], SILHOUETTE_FLOOR)
+            }
+            _ => color,
+        });
+        let muzzle = match (m.pattern.whitens_muzzle(), marking) {
+            (true, Some(color)) if o.style != Style::Ink => Some(color),
             _ => None,
         };
 

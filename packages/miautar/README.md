@@ -76,7 +76,7 @@ cat.destroy()
 | `normalize` | `false` hashes the name as given |
 | `mixed` | `true` mixes every fur, pattern, eye and mouth instead of the signature cat |
 | `hue` | locks the color in degrees |
-| `traits` | pins or narrows traits: `{ fur: "ginger", eyes: ["iris", "round"], whiskers: true, "eye.size": 0.9 }` |
+| `traits` | pins or narrows traits: `{ head: "round", fur: "ginger", eyes: ["iris", "round"], whiskers: true, "eye.size": 0.9 }` |
 
 `traitKeys` and `traitNames` list every trait and its named values, generated from the Rust core at build time.
 

@@ -1,5 +1,5 @@
 use miautar::{
-    Background, Color, Config, Expression, EyeStyle, Fur, Miautar, Mouth, Options, Overrides,
+    Background, Color, Config, Expression, EyeStyle, Fur, Head, Miautar, Mouth, Options, Overrides,
     Pattern, Style, Trait, svg,
 };
 
@@ -87,25 +87,28 @@ fn the_signature_cat_is_the_default_and_mixed_restores_variety() {
         let name = format!("user-{i}");
         let m = Miautar::new(&name);
         assert_eq!(
-            (
-                m.fur(),
-                m.pattern(),
-                m.eye_style(),
-                m.mouth(),
-                m.whiskers(),
-                m.blush()
-            ),
-            (
-                Fur::Midnight,
-                Pattern::Solid,
-                EyeStyle::Oval,
-                Mouth::None,
-                false,
-                false
-            ),
+            (m.fur(), m.eye_style(), m.mouth(), m.whiskers(), m.blush()),
+            (Fur::Midnight, EyeStyle::Oval, Mouth::None, false, false),
             "{name}"
         );
+        assert_eq!(m.pattern(), Pattern::Solid, "{name}");
     }
+    let heads: std::collections::BTreeSet<&str> = (0..80)
+        .map(|i| Miautar::new(&format!("user-{i}")).head().name())
+        .collect();
+    assert_eq!(heads.len(), Head::variants().len(), "{heads:?}");
+    let patterns: std::collections::BTreeSet<&str> = (0..60)
+        .map(|i| {
+            Miautar::with_config(&format!("user-{i}"), &Config::new().mixed(true))
+                .pattern()
+                .name()
+        })
+        .collect();
+    assert!(patterns.len() > 4, "{patterns:?}");
+    let ears: std::collections::BTreeSet<&str> = (0..60)
+        .map(|i| Miautar::new(&format!("user-{i}")).ears().name())
+        .collect();
+    assert_eq!(ears.len(), 2, "{ears:?}");
     let furs: std::collections::BTreeSet<&str> = (0..60)
         .map(|i| {
             Miautar::with_config(&format!("user-{i}"), &Config::new().mixed(true))

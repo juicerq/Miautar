@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use miautar::{Background, Color, Config, Expression, Miautar, Options, Overrides, Style};
 
-const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/gen1.json");
+const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/gen2.json");
 
 fn string(value: &str) -> String {
     let mut out = String::from("\"");
@@ -96,10 +96,11 @@ impl Case {
         .expect("write");
         write!(
             out,
-            "\"traits\":{{\"hue\":{},\"fur\":{},\"pattern\":{},\"ears\":{},\"eyes\":{},\"iris\":[{},{}],\"nose\":{},\"mouth\":{},\"whiskers\":{},\"blush\":{}}},",
+            "\"traits\":{{\"hue\":{},\"fur\":{},\"pattern\":{},\"head\":{},\"ears\":{},\"eyes\":{},\"iris\":[{},{}],\"nose\":{},\"mouth\":{},\"whiskers\":{},\"blush\":{}}},",
             m.hue(),
             string(m.fur().name_str()),
             string(m.pattern().name_str()),
+            string(m.head().name_str()),
             string(m.ears().name_str()),
             string(m.eye_style().name_str()),
             string(left.name_str()),
@@ -263,7 +264,7 @@ fn reference_vectors_match_the_renderer() {
         return;
     }
     let frozen = std::fs::read_to_string(PATH)
-        .expect("vectors/gen1.json exists; run with MIAUTAR_BLESS=1 to create it");
+        .expect("vectors/gen2.json exists; run with MIAUTAR_BLESS=1 to create it");
     for (line, (want, got)) in frozen.lines().zip(current.lines()).enumerate() {
         assert_eq!(want, got, "vector line {} changed", line + 1);
     }

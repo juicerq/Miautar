@@ -11,6 +11,7 @@ mod pixel;
 #[cfg(feature = "png")]
 mod png;
 mod render;
+mod silhouette;
 mod traits;
 
 pub use color::{Color, ParseColorError};
@@ -21,11 +22,11 @@ pub use options::{Background, Options, Style, UnknownBackground, UnknownStyle};
 #[cfg(feature = "png")]
 pub use png::PngError;
 pub use traits::{
-    Ears, EyeStyle, Fur, IrisColor, Mouth, Nose, Overrides, Pattern, TRAIT_KEYS, Trait,
+    Ears, EyeStyle, Fur, Head, IrisColor, Mouth, Nose, Overrides, Pattern, TRAIT_KEYS, Trait,
     UnknownVariant, named_position, variant_names,
 };
 
-pub const GENERATION: u32 = 1;
+pub const GENERATION: u32 = 2;
 
 pub fn svg(name: &str) -> String {
     Miautar::new(name).svg()

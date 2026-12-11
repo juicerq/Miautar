@@ -26,6 +26,7 @@ export type TraitOverrides = {
 
 export type Fur = Vocabulary["fur"][number]
 export type Pattern = Vocabulary["pattern"][number]
+export type Head = Vocabulary["head"][number]
 export type Ears = Vocabulary["ears"][number]
 export type EyeStyle = Vocabulary["eyes"][number]
 export type IrisColor = Vocabulary["iris"][number]
@@ -55,6 +56,7 @@ export interface Traits {
   readonly hue: number
   readonly fur: Fur
   readonly pattern: Pattern
+  readonly head: Head
   readonly ears: Ears
   readonly eyes: EyeStyle
   readonly iris: readonly [IrisColor, IrisColor]
@@ -113,6 +115,7 @@ const parseTraits = (text: string): Traits => {
     hue: decodeNumber(get("hue")),
     fur: get("fur") as Fur,
     pattern: get("pattern") as Pattern,
+    head: get("head") as Head,
     ears: get("ears") as Ears,
     eyes: get("eyes") as EyeStyle,
     iris: [left as IrisColor, right as IrisColor],

@@ -4,6 +4,7 @@ export {
   type Expression,
   type EyeStyle,
   type Fur,
+  type Head,
   type Identity,
   type IrisColor,
   type Mouth,

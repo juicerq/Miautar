@@ -100,16 +100,45 @@ banded!(Fur, "fur", {
 });
 
 banded!(Pattern, "pattern", {
-    Solid = "solid": 0.50,
-    Tabby = "tabby": 0.67,
-    Tuxedo = "tuxedo": 0.80,
+    Solid = "solid": 0.20,
+    Tabby = "tabby": 0.36,
+    Tiger = "tiger": 0.48,
+    Spots = "spots": 0.60,
+    Tuxedo = "tuxedo": 0.72,
+    Blaze = "blaze": 0.82,
     Patch = "patch": 0.92,
     Points = "points": 1.0,
 });
 
+impl Pattern {
+    pub(crate) fn solid_in_ink(self) -> bool {
+        matches!(self, Pattern::Tuxedo | Pattern::Blaze)
+    }
+
+    pub(crate) fn inked(self) -> bool {
+        matches!(self, Pattern::Tabby | Pattern::Tiger | Pattern::Spots)
+    }
+
+    pub(crate) fn whitens_muzzle(self) -> bool {
+        matches!(self, Pattern::Tuxedo | Pattern::Blaze)
+    }
+}
+
 banded!(Ears, "ears", {
     Pointy = "pointy": 0.78,
     Soft = "soft": 1.0,
+});
+
+banded!(Head, "head", {
+    Classic = "classic": 0.11,
+    Round = "round": 0.22,
+    Square = "square": 0.33,
+    Wedge = "wedge": 0.44,
+    Loaf = "loaf": 0.55,
+    Egg = "egg": 0.66,
+    Diamond = "diamond": 0.77,
+    Octagon = "octagon": 0.88,
+    Trapezoid = "trapezoid": 1.0,
 });
 
 banded!(EyeStyle, "eyes", {
@@ -186,6 +215,7 @@ pub const TRAIT_KEYS: &[&str] = &[
     "fur",
     "pattern",
     "pattern.side",
+    "head",
     "ears",
     "ear.height",
     "ear.spread",
@@ -292,6 +322,7 @@ pub fn variant_names(key: &str) -> Option<&'static [&'static str]> {
     Some(match key {
         Fur::KEY => Fur::NAMES,
         Pattern::KEY => Pattern::NAMES,
+        Head::KEY => Head::NAMES,
         Ears::KEY => Ears::NAMES,
         EyeStyle::KEY => EyeStyle::NAMES,
         IrisColor::KEY => IrisColor::NAMES,
@@ -309,6 +340,7 @@ pub fn named_position(key: &str, name: &str) -> Option<f64> {
     match key {
         Fur::KEY => of::<Fur>(name),
         Pattern::KEY => of::<Pattern>(name),
+        Head::KEY => of::<Head>(name),
         Ears::KEY => of::<Ears>(name),
         EyeStyle::KEY => of::<EyeStyle>(name),
         IrisColor::KEY => of::<IrisColor>(name),

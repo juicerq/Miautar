@@ -1,6 +1,8 @@
 use crate::hash::{Seed, normalize_name};
 use crate::options::Options;
-use crate::traits::{Ears, EyeStyle, Fur, IrisColor, Mouth, Nose, Overrides, Pattern, Reader};
+use crate::traits::{
+    Ears, EyeStyle, Fur, Head, IrisColor, Mouth, Nose, Overrides, Pattern, Reader,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
@@ -51,7 +53,6 @@ fn signature() -> Overrides {
     Overrides::new()
         .set(Fur::Midnight)
         .set(Pattern::Solid)
-        .set(Ears::Pointy)
         .set(EyeStyle::Oval)
         .set(Mouth::None)
         .flag("whiskers", false)
@@ -65,6 +66,7 @@ pub struct Miautar {
     pub(crate) fur: Fur,
     pub(crate) pattern: Pattern,
     pub(crate) pattern_side: f64,
+    pub(crate) head: Head,
     pub(crate) ears: Ears,
     pub(crate) ear_height: f64,
     pub(crate) ear_spread: f64,
@@ -123,6 +125,7 @@ impl Miautar {
             } else {
                 1.0
             },
+            head: t.pick(),
             ears: t.pick(),
             ear_height: t.unit("ear.height"),
             ear_spread: t.unit("ear.spread"),
@@ -154,6 +157,10 @@ impl Miautar {
 
     pub fn pattern(&self) -> Pattern {
         self.pattern
+    }
+
+    pub fn head(&self) -> Head {
+        self.head
     }
 
     pub fn ears(&self) -> Ears {

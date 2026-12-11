@@ -233,10 +233,11 @@ fn encode(miautar: &Miautar, cli: &Cli, format: Format) -> Result<Vec<u8>, Strin
 fn describe(name: &str, miautar: &Miautar) -> String {
     let [left, right] = miautar.iris();
     format!(
-        "{name}\thue={:.1} fur={} pattern={} ears={} eyes={} iris={}{} nose={} mouth={} whiskers={} blush={}",
+        "{name}\thue={:.1} fur={} pattern={} head={} ears={} eyes={} iris={}{} nose={} mouth={} whiskers={} blush={}",
         miautar.hue(),
         miautar.fur(),
         miautar.pattern(),
+        miautar.head(),
         miautar.ears(),
         miautar.eye_style(),
         left,

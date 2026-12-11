@@ -123,10 +123,11 @@ fn request(bytes: &[u8]) -> Result<Request, String> {
 fn describe(m: &Miautar) -> String {
     let [left, right] = m.iris();
     format!(
-        "hue=#{:016x}\nfur={}\npattern={}\nears={}\neyes={}\niris={},{}\nnose={}\nmouth={}\nwhiskers={}\nblush={}",
+        "hue=#{:016x}\nfur={}\npattern={}\nhead={}\nears={}\neyes={}\niris={},{}\nnose={}\nmouth={}\nwhiskers={}\nblush={}",
         m.hue().to_bits(),
         m.fur(),
         m.pattern(),
+        m.head(),
         m.ears(),
         m.eye_style(),
         left,

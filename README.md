@@ -88,9 +88,9 @@ The cat blinks, looks around, follows the pointer and reacts when clicked. Set i
 | `title` | accessible name |
 | `animate` | a gentle blink that respects reduced motion |
 | `mixed` | mix every fur, pattern, eye and mouth instead of the signature cat |
-| `hue`, `traits` | lock the color, or pin traits such as `fur: "ginger"` or `eyes: ["iris", "round"]` |
+| `hue`, `traits` | lock the color, or pin traits such as `head: "round"`, `fur: "ginger"` or `eyes: ["iris", "round"]` |
 
-Every name draws the signature cat by default: dark fur, glowing oval eyes, and a hue and shape of its own. Pinning a trait changes only that trait.
+Every name draws the signature cat by default: dark fur with no markings, glowing oval eyes, and a hue and head of its own. The head is one of nine shapes (`classic`, `round`, `square`, `wedge`, `loaf`, `egg`, `diamond`, `octagon`, `trapezoid`) with pointy or soft ears. Patterns (`tabby`, `tiger`, `spots`, `tuxedo`, `blaze`, `patch`, `points`) are opt-in: pass `mixed`, or pin one such as `pattern: "tabby"`. They are built from the head, so every shape can wear every pattern. Pinning a trait changes only that trait.
 
 Names are normalized first, so `Ada@Example.com` and `ada@example.com` are the same cat. Rust can also render PNG with the `png` feature, and the `cli` feature adds a `miautar` command.
 

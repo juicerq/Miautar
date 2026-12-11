@@ -2,7 +2,8 @@ use crate::expression::{Expression, EyeMode, MouthShape, Pose, Prop};
 use crate::geometry::{P, Path, Prim, p};
 use crate::math::{PI, hypot, sin_cos};
 use crate::miautar::Miautar;
-use crate::traits::{Ears, EyeStyle, Mouth, Nose, Pattern};
+use crate::silhouette::silhouette;
+use crate::traits::{EyeStyle, Mouth, Nose, Pattern};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Role {
@@ -84,6 +85,50 @@ pub(crate) struct Figure {
 }
 
 const CX: f64 = 50.0;
+struct Face {
+    top_y: f64,
+    widths: Vec<f64>,
+    cheek_w: f64,
+    chin_y: f64,
+    eye_y: f64,
+    gap: f64,
+    tip: P,
+    ear_x: f64,
+    pixel: bool,
+}
+
+impl Face {
+    fn hairline(&self) -> f64 {
+        self.top_y + 1.0
+    }
+
+    fn width(&self, y: f64) -> f64 {
+        let row = (y.max(0.0) as usize).min(self.widths.len() - 2);
+        let t = y - row as f64;
+        self.widths[row] + (self.widths[row + 1] - self.widths[row]) * t.clamp(0.0, 1.0)
+    }
+
+    fn eye_top(&self) -> f64 {
+        self.eye_y - 9.0
+    }
+
+    fn weight(&self) -> f64 {
+        if self.pixel { 1.15 } else { 1.0 }
+    }
+}
+
+struct Rng(u64);
+
+impl Rng {
+    fn unit(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        (z >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
 
 fn heart(center: P, size: f64) -> Path {
     let at = |x: f64, y: f64| p(center.x + x * size, center.y + y * size);
@@ -108,51 +153,39 @@ fn taper(top: P, bottom: P, width: f64) -> Prim {
 }
 
 impl Figure {
-    pub(crate) fn build(m: &Miautar, expression: Expression, symmetric: bool) -> Self {
-        Self::posed(m, expression.pose(), symmetric)
+    pub(crate) fn build(m: &Miautar, expression: Expression, pixel: bool) -> Self {
+        Self::posed(m, expression.pose(), pixel)
     }
 
-    pub(crate) fn posed(m: &Miautar, pose: Pose, symmetric: bool) -> Self {
-        let ear_y = 20.0 - 8.0 * m.ear_height;
-        let ear_x = 17.5 + 9.0 * m.ear_spread;
-        let cheek_w = 29.5 + 6.0 * m.cheek_width;
-        let (top_y, cheek_y, chin_y) = (28.0, 62.0, 89.5 + 2.0 * m.chin);
-        let radius = match m.ears {
-            Ears::Pointy => 2.4,
-            Ears::Soft => 6.0,
+    pub(crate) fn posed(m: &Miautar, pose: Pose, pixel: bool) -> Self {
+        let shape = silhouette(m);
+        let (cheek_w, chin_y, tip) = (shape.cheek_w, shape.chin_y, shape.tip);
+        let ear_x = CX - tip.x;
+        let rig = Rig {
+            skull: shape.skull,
+            ears: [shape.ear.clone(), shape.ear.map(P::mirror)],
+            pivots: [shape.pivot, shape.pivot.mirror()],
+            inner_pivots: [shape.inner_pivot, shape.inner_pivot.mirror()],
+            skull_outline: shape.skull_outline,
+            ear_outlines: [shape.ear_outline.clone(), shape.ear_outline.map(P::mirror)],
         };
-        let tip = p(CX - ear_x, ear_y);
-        let base = p(CX - 12.5, top_y + 1.5);
-        let c1 = p(tip.x - 4.0, tip.y + 18.0);
-        let c2 = p(CX - cheek_w, cheek_y - 22.0);
-        let cheek = p(CX - cheek_w, cheek_y);
-        let a = tip.toward(base, radius);
-        let b = tip.toward(c1, radius);
-        let head = Path::new()
-            .m(a)
-            .q(tip, b)
-            .c(c1, c2, cheek)
-            .c(
-                p(CX - cheek_w, cheek_y + 18.0),
-                p(CX - 19.5, chin_y),
-                p(CX, chin_y),
-            )
-            .c(
-                p(CX + 19.5, chin_y),
-                p(CX + cheek_w, cheek_y + 18.0),
-                cheek.mirror(),
-            )
-            .c(c2.mirror(), c1.mirror(), b.mirror())
-            .q(tip.mirror(), a.mirror())
-            .l(base.mirror())
-            .c(p(CX + 6.0, top_y - 2.0), p(CX - 6.0, top_y - 2.0), base)
-            .z();
-        let rig = rig(
-            a, tip, b, c1, c2, cheek, base, cheek_w, cheek_y, chin_y, top_y,
-        );
+        let head = shape.head;
 
-        let markings = markings(m, tip, cheek_w);
         let gap = 11.0 + 4.0 * m.eye_gap;
+        let markings = markings(
+            m,
+            &Face {
+                top_y: shape.top_y,
+                widths: shape.widths,
+                cheek_w,
+                chin_y,
+                eye_y: 50.5 + 3.0 * m.eye_y,
+                gap,
+                tip,
+                ear_x,
+                pixel,
+            },
+        );
         let mut behind = Vec::new();
         if pose.blush.is_some() || m.blush {
             for side in [-1.0, 1.0] {
@@ -177,11 +210,7 @@ impl Figure {
         let scale = (0.85 + 0.3 * m.eye_size) * pose.scale;
         let (rx, ry) = (4.6 * scale, 7.0 * scale);
         let eye_y = 50.5 + 3.0 * m.eye_y + pose.dy;
-        let lean = if symmetric {
-            0.0
-        } else {
-            -2.0 + 10.0 * m.eye_lean
-        };
+        let lean = if pixel { 0.0 } else { -2.0 + 10.0 * m.eye_lean };
         let (gx, gy) = pose.gaze;
         let mut eyes: [Vec<Item>; 2] = [Vec::new(), Vec::new()];
         let mut lids: [Option<Path>; 2] = [None, None];
@@ -272,82 +301,6 @@ impl Figure {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn rig(
-    a: P,
-    tip: P,
-    b: P,
-    c1: P,
-    c2: P,
-    cheek: P,
-    base: P,
-    cheek_w: f64,
-    cheek_y: f64,
-    chin_y: f64,
-    top_y: f64,
-) -> Rig {
-    let t = 0.4;
-    let (p01, p12, p23) = (b.lerp(c1, t), c1.lerp(c2, t), c2.lerp(cheek, t));
-    let (p012, p123) = (p01.lerp(p12, t), p12.lerp(p23, t));
-    let s = p012.lerp(p123, t);
-    let shoulder = p(s.x + 0.3 * (base.x - s.x), base.y - 1.5);
-    let ear = Path::new()
-        .m(a)
-        .q(tip, b)
-        .c(p01, p012, s)
-        .l(p(s.x + 6.0, s.y + 8.0))
-        .l(p(base.x + 2.0, base.y + 10.0))
-        .l(base)
-        .z();
-    let skull = Path::new()
-        .m(s)
-        .c(p123, p23, cheek)
-        .c(
-            p(CX - cheek_w, cheek_y + 18.0),
-            p(CX - 19.5, chin_y),
-            p(CX, chin_y),
-        )
-        .c(
-            p(CX + 19.5, chin_y),
-            p(CX + cheek_w, cheek_y + 18.0),
-            cheek.mirror(),
-        )
-        .c(p23.mirror(), p123.mirror(), s.mirror())
-        .q(shoulder.mirror(), base.mirror())
-        .c(p(CX + 6.0, top_y - 2.0), p(CX - 6.0, top_y - 2.0), base)
-        .q(shoulder, s)
-        .z();
-    let foot = s.lerp(base, 0.3);
-    let pivot = p(foot.x, foot.y + 2.0);
-    let heel = s.lerp(base, 0.85);
-    let inner_pivot = p(heel.x, heel.y + 2.0);
-    let skull_outline = Path::new()
-        .m(s)
-        .c(p123, p23, cheek)
-        .c(
-            p(CX - cheek_w, cheek_y + 18.0),
-            p(CX - 19.5, chin_y),
-            p(CX, chin_y),
-        )
-        .c(
-            p(CX + 19.5, chin_y),
-            p(CX + cheek_w, cheek_y + 18.0),
-            cheek.mirror(),
-        )
-        .c(p23.mirror(), p123.mirror(), s.mirror())
-        .m(base.mirror())
-        .c(p(CX + 6.0, top_y - 2.0), p(CX - 6.0, top_y - 2.0), base);
-    let ear_outline = Path::new().m(base).l(a).q(tip, b).c(p01, p012, s);
-    Rig {
-        skull,
-        ears: [ear.clone(), ear.map(P::mirror)],
-        pivots: [pivot, pivot.mirror()],
-        inner_pivots: [inner_pivot, inner_pivot.mirror()],
-        skull_outline,
-        ear_outlines: [ear_outline.clone(), ear_outline.map(P::mirror)],
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
 fn open_eye(
     items: &mut Vec<Item>,
     m: &Miautar,
@@ -430,59 +383,189 @@ fn open_eye(
     }
 }
 
-fn markings(m: &Miautar, tip: P, cheek_w: f64) -> Vec<Prim> {
-    let side = m.pattern_side;
+fn markings(m: &Miautar, f: &Face) -> Vec<Prim> {
     match m.pattern {
         Pattern::Solid => Vec::new(),
-        Pattern::Tabby => {
-            let mut prims = vec![
-                taper(p(CX, 29.0), p(CX, 38.5), 1.6),
-                taper(p(44.5, 30.0), p(46.2, 36.5), 1.3),
-                taper(p(55.5, 30.0), p(53.8, 36.5), 1.3),
-            ];
-            for s in [-1.0, 1.0] {
-                prims.push(taper(
-                    p(CX + s * (cheek_w + 2.0), 57.0),
-                    p(CX + s * (cheek_w - 7.0), 59.5),
-                    1.3,
-                ));
-                prims.push(taper(
-                    p(CX + s * (cheek_w + 2.0), 62.5),
-                    p(CX + s * (cheek_w - 6.0), 63.5),
-                    1.2,
-                ));
-            }
-            prims
-        }
-        Pattern::Tuxedo => vec![
-            Prim::ellipse(p(CX, 76.5), 15.5, 14.5, 0.0),
-            Prim::Path(
-                Path::new()
-                    .m(p(47.6, 57.0))
-                    .q(p(CX, 54.5), p(52.4, 57.0))
-                    .l(p(55.5, 67.0))
-                    .l(p(44.5, 67.0))
-                    .z(),
-            ),
-        ],
-        Pattern::Patch => vec![Prim::ellipse(
-            p(CX + side * 20.0, 27.0),
-            13.0,
-            14.0,
-            side * 20.0,
-        )],
-        Pattern::Points => [-1.0, 1.0]
-            .into_iter()
-            .map(|s| {
-                Prim::ellipse(
-                    p(CX + s * (CX - tip.x) * 0.78, tip.y + 9.0),
-                    9.5,
-                    11.5,
-                    -s * 18.0,
-                )
-            })
-            .collect(),
+        Pattern::Tabby => tabby(f),
+        Pattern::Tiger => tiger(f),
+        Pattern::Spots => spots(m, f),
+        Pattern::Tuxedo => tuxedo(f),
+        Pattern::Blaze => blaze(f),
+        Pattern::Patch => patch(m, f),
+        Pattern::Points => points(f),
     }
+}
+
+fn cheek_stripe(f: &Face, side: f64, y: f64, length: f64, drop: f64, width: f64) -> Prim {
+    let edge = f.width(y + drop * 0.5);
+    let inner = (edge - length).max(f.gap + 9.0);
+    taper(
+        p(CX + side * (edge + 1.5), y),
+        p(CX + side * inner, y + drop),
+        width * f.weight(),
+    )
+}
+
+fn tabby(f: &Face) -> Vec<Prim> {
+    let w = f.weight();
+    let (top, reach) = (f.hairline(), f.eye_top() - 3.5);
+    let mut prims = vec![taper(p(CX, top), p(CX, reach), 2.0 * w)];
+    for side in [-1.0, 1.0] {
+        prims.push(taper(
+            p(CX + side * 5.5, top + 0.5),
+            p(CX + side * 4.2, reach - 1.5),
+            1.7 * w,
+        ));
+        prims.push(taper(
+            p(CX + side * 10.5, top + 2.0),
+            p(CX + side * 8.5, reach - 4.0),
+            1.4 * w,
+        ));
+        prims.push(cheek_stripe(f, side, f.eye_y + 7.5, 8.0, 4.5, 1.7));
+        prims.push(cheek_stripe(f, side, f.eye_y + 13.5, 7.0, 4.0, 1.5));
+    }
+    prims
+}
+
+fn tiger(f: &Face) -> Vec<Prim> {
+    let w = f.weight();
+    let (top, reach) = (f.hairline(), f.eye_top() - 2.5);
+    let mut prims = vec![taper(p(CX, top), p(CX, reach), 2.7 * w)];
+    for side in [-1.0, 1.0] {
+        prims.push(taper(
+            p(CX + side * 6.2, top + 0.5),
+            p(CX + side * 5.0, reach - 1.5),
+            2.4 * w,
+        ));
+        prims.push(taper(
+            p(CX + side * 12.2, top + 2.5),
+            p(CX + side * 10.0, reach - 3.5),
+            2.0 * w,
+        ));
+        prims.push(cheek_stripe(f, side, f.eye_y + 5.0, 12.0, 5.5, 2.9));
+        prims.push(cheek_stripe(f, side, f.eye_y + 12.0, 11.0, 5.0, 2.9));
+    }
+    prims
+}
+
+fn spots(m: &Miautar, f: &Face) -> Vec<Prim> {
+    let mut rng = Rng(m.digest ^ 0x5107_5107_5107_5107);
+    let bold = if f.pixel { 1.0 } else { 0.0 };
+    let mut placed: Vec<(P, f64)> = Vec::new();
+    let eyes = [p(CX - f.gap, f.eye_y), p(CX + f.gap, f.eye_y)];
+    let zones = [
+        (
+            CX - 12.0,
+            CX + 12.0,
+            f.hairline() + 3.5,
+            f.eye_top() - 1.5,
+            4,
+            1.5,
+        ),
+        (
+            CX - f.cheek_w + 5.0,
+            CX - f.gap - 9.0,
+            f.eye_y - 5.0,
+            f.eye_y + 17.0,
+            3,
+            2.1,
+        ),
+        (
+            CX + f.gap + 9.0,
+            CX + f.cheek_w - 5.0,
+            f.eye_y - 5.0,
+            f.eye_y + 17.0,
+            3,
+            2.1,
+        ),
+    ];
+    for (x0, x1, y0, y1, count, base) in zones {
+        let mut remaining = count;
+        for _ in 0..80 {
+            if remaining == 0 {
+                break;
+            }
+            let r = base + bold + 1.0 * rng.unit();
+            let at = p(x0 + (x1 - x0) * rng.unit(), y0 + (y1 - y0) * rng.unit());
+            let clear_of_eyes = eyes
+                .iter()
+                .all(|e| hypot(at.x - e.x, (at.y - e.y) * 0.8) > 9.5 + r);
+            let clear_of_muzzle = !(at.y > f.eye_y + 7.0 && (at.x - CX).abs() < 9.5 + r);
+            let on_head = (at.x - CX).abs() + r + 1.5 < f.width(at.y);
+            let apart = placed
+                .iter()
+                .all(|(q, qr)| hypot(at.x - q.x, at.y - q.y) > r + qr + 2.2);
+            if clear_of_eyes && clear_of_muzzle && on_head && apart {
+                placed.push((at, r));
+                remaining -= 1;
+            }
+        }
+    }
+    placed
+        .into_iter()
+        .map(|(at, r)| Prim::circle(at, r))
+        .collect()
+}
+
+fn tuxedo(f: &Face) -> Vec<Prim> {
+    let rx = 15.5 * (f.cheek_w / 32.0).clamp(0.85, 1.2);
+    vec![
+        Prim::ellipse(p(CX, f.chin_y - 14.0), rx, 14.5, 0.0),
+        Prim::Path(
+            Path::new()
+                .m(p(47.6, 57.0))
+                .q(p(CX, 54.5), p(52.4, 57.0))
+                .l(p(55.5, 67.0))
+                .l(p(44.5, 67.0))
+                .z(),
+        ),
+    ]
+}
+
+fn blaze(f: &Face) -> Vec<Prim> {
+    let (top, y) = (f.hairline() - 1.0, f.eye_y);
+    let stripe = Path::new()
+        .m(p(CX - 1.8, top))
+        .l(p(CX + 1.8, top))
+        .c(p(CX + 3.0, y - 10.0), p(CX + 3.2, y), p(CX + 3.3, y + 8.0))
+        .c(
+            p(CX + 3.4, y + 11.0),
+            p(CX + 6.5, y + 13.0),
+            p(CX + 7.0, y + 16.0),
+        )
+        .l(p(CX - 7.0, y + 16.0))
+        .c(
+            p(CX - 6.5, y + 13.0),
+            p(CX - 3.4, y + 11.0),
+            p(CX - 3.3, y + 8.0),
+        )
+        .c(p(CX - 3.2, y), p(CX - 3.0, y - 10.0), p(CX - 1.8, top))
+        .z();
+    vec![
+        Prim::Path(stripe),
+        Prim::ellipse(p(CX, 66.5), 9.5, 7.0, 0.0),
+        Prim::ellipse(p(CX, f.chin_y - 9.0), 11.5, 8.0, 0.0),
+    ]
+}
+
+fn patch(m: &Miautar, f: &Face) -> Vec<Prim> {
+    let side = m.pattern_side;
+    let y = (f.hairline() - 1.0).min(f.eye_top() - 13.0);
+    let ry = (f.eye_top() - 3.0 - y).clamp(7.0, 13.0);
+    vec![Prim::ellipse(
+        p(CX + side * (f.ear_x * 0.5).max(10.0), y),
+        18.0,
+        ry,
+        side * 12.0,
+    )]
+}
+
+fn points(f: &Face) -> Vec<Prim> {
+    let y = (f.tip.y + 9.0).min(f.eye_top() - 15.0);
+    [-1.0, 1.0]
+        .into_iter()
+        .map(|s| Prim::ellipse(p(CX + s * f.ear_x * 0.78, y), 9.5, 11.5, -s * 18.0))
+        .collect()
 }
 
 fn nose(items: &mut Vec<Item>, style: Nose) {
@@ -665,7 +748,7 @@ fn props(items: &mut Vec<Item>, prop: Prop, tear: P) {
 mod tests {
     use super::*;
     use crate::miautar::Config;
-    use crate::traits::{Overrides, Trait};
+    use crate::traits::{Head, Overrides, Trait};
 
     fn outline(prim: &Prim) -> Vec<P> {
         match prim {
@@ -696,8 +779,11 @@ mod tests {
         ];
         let mut out = Vec::new();
         for mask in 0..(1u32 << keys.len()) {
-            for eyes in EyeStyle::variants() {
-                let mut overrides = Overrides::new().set(eyes);
+            for (eyes, head) in EyeStyle::variants()
+                .into_iter()
+                .flat_map(|eyes| Head::variants().into_iter().map(move |head| (eyes, head)))
+            {
+                let mut overrides = Overrides::new().set(eyes).set(head);
                 for (bit, key) in keys.iter().enumerate() {
                     overrides = overrides.pin(*key, if mask & (1 << bit) == 0 { 0.0 } else { 1.0 });
                 }
@@ -714,8 +800,8 @@ mod tests {
     fn every_corner_of_the_trait_space_stays_inside_the_frame_and_the_head() {
         for m in extremes() {
             for expression in Expression::ALL {
-                for symmetric in [false, true] {
-                    let figure = Figure::build(&m, expression, symmetric);
+                for pixel in [false, true] {
+                    let figure = Figure::build(&m, expression, pixel);
                     let head = Prim::Path(figure.head.clone());
                     let all = figure
                         .behind
@@ -728,7 +814,8 @@ mod tests {
                     {
                         assert!(
                             (2.0..=98.0).contains(&point.x) && (2.0..=98.0).contains(&point.y),
-                            "{expression:?} put {point:?} near the frame edge"
+                            "{expression:?} put {point:?} near the frame edge of the {:?} head",
+                            m.head
                         );
                     }
                     for (i, eye) in figure.eyes.iter().enumerate() {
@@ -736,7 +823,8 @@ mod tests {
                             for point in outline(&item.prim) {
                                 assert!(
                                     head.contains(point),
-                                    "{expression:?} eye {i} leaves the head at {point:?}"
+                                    "{expression:?} eye {i} leaves the {:?} head at {point:?}",
+                                    m.head
                                 );
                             }
                         }
@@ -801,11 +889,63 @@ mod tests {
                             if pattern != Pattern::Tuxedo {
                                 assert!(
                                     !marking.contains(point),
-                                    "{pattern} covers an eye at {point:?}"
+                                    "{pattern} covers an eye of the {:?} head at {point:?}",
+                                    m.head
                                 );
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+    #[test]
+    fn every_pattern_fits_every_silhouette() {
+        for pattern in Pattern::variants() {
+            for m in extremes().into_iter().step_by(11) {
+                let m = Miautar {
+                    pattern,
+                    pattern_side: 1.0,
+                    ..m
+                };
+                for pixel in [false, true] {
+                    let figure = Figure::build(&m, Expression::Idle, pixel);
+                    let head = Prim::Path(figure.head.clone());
+                    assert_eq!(
+                        figure.markings.is_empty(),
+                        pattern == Pattern::Solid,
+                        "{pattern} drew the wrong number of marks"
+                    );
+                    for marking in &figure.markings {
+                        assert!(
+                            outline(marking).into_iter().any(|q| head.contains(q)),
+                            "{pattern} falls off the {:?} head",
+                            m.head
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spots_scatter_per_cat_and_never_move_or_touch_the_muzzle() {
+        let spotted = |name: &str| {
+            let m = Miautar {
+                pattern: Pattern::Spots,
+                ..Miautar::with_config(name, &Config::default())
+            };
+            Figure::build(&m, Expression::Idle, false).markings
+        };
+        assert_eq!(spotted("Ana"), spotted("Ana"));
+        assert_ne!(spotted("Ana"), spotted("Lia"));
+        for name in ["Ana", "Lia", "Tomás", "Pixel", "Mel", "Revisor"] {
+            for spot in spotted(name) {
+                for q in outline(&spot) {
+                    assert!(
+                        !(q.y > 57.0 && (q.x - CX).abs() < 9.0),
+                        "{name} has a spot on the muzzle at {q:?}"
+                    );
                 }
             }
         }

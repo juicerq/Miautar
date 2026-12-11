@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use miautar::{Background, Expression, Miautar, Options, Style};
 
-const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/gen1.txt");
+const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/gen2.txt");
 
 fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
@@ -31,10 +31,11 @@ fn corpus() -> String {
         let [left, right] = m.iris();
         write!(
             out,
-            "{name:?} hue={:.3} fur={} pattern={} ears={} eyes={} iris={left}/{right} nose={} mouth={} whiskers={} blush={}",
+            "{name:?} hue={:.3} fur={} pattern={} head={} ears={} eyes={} iris={left}/{right} nose={} mouth={} whiskers={} blush={}",
             m.hue(),
             m.fur(),
             m.pattern(),
+            m.head(),
             m.ears(),
             m.eye_style(),
             m.nose(),
@@ -62,14 +63,14 @@ fn corpus() -> String {
 }
 
 #[test]
-fn generation_one_is_frozen() {
+fn generation_two_is_frozen() {
     let current = corpus();
     if std::env::var_os("MIAUTAR_BLESS").is_some() {
         std::fs::write(PATH, &current).expect("write golden file");
         return;
     }
     let frozen = std::fs::read_to_string(PATH)
-        .expect("tests/golden/gen1.txt exists; run with MIAUTAR_BLESS=1 to create it");
+        .expect("tests/golden/gen2.txt exists; run with MIAUTAR_BLESS=1 to create it");
     for (line, (want, got)) in frozen.lines().zip(current.lines()).enumerate() {
         assert_eq!(
             want,

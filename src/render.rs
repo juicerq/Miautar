@@ -110,6 +110,7 @@ fn prefix(m: &Miautar, o: &Options) -> String {
     bytes.extend_from_slice(&[
         index_of(m.fur),
         index_of(m.pattern),
+        index_of(m.head),
         index_of(m.ears),
         index_of(m.eyes),
         index_of(m.iris[0]),
@@ -374,9 +375,7 @@ impl Renderer<'_> {
                 let ink = hex(pal.eye[0]);
                 write!(body, "<path d=\"{head}\" fill=\"{}\"/>", hex(pal.fur_flat))
                     .expect("write to String");
-                if let Some(color) =
-                    marking.filter(|_| self.m.pattern == crate::traits::Pattern::Tuxedo)
-                {
+                if let Some(color) = marking.filter(|_| self.m.pattern.solid_in_ink()) {
                     self.def(clip_head.clone());
                     write!(
                         body,
@@ -387,10 +386,15 @@ impl Renderer<'_> {
                 } else if marking.is_some() {
                     self.def(clip_head.clone());
                     self.def(format!("<pattern id=\"{id}-ht\" width=\"3\" height=\"3\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(40)\"><path d=\"M0 0V3\" stroke=\"{ink}\"/></pattern>"));
+                    let fill = if self.m.pattern.inked() {
+                        ink.clone()
+                    } else {
+                        format!("url(#{id}-ht)")
+                    };
                     write!(
                         body,
                         "<g clip-path=\"url(#{id}-hd)\" opacity=\".9\">{}</g>",
-                        markings_markup(&format!("url(#{id}-ht)"))
+                        markings_markup(&fill)
                     )
                     .expect("write to String");
                 }
@@ -599,7 +603,7 @@ impl Renderer<'_> {
                 Style::Ink | Style::Pixel => {
                     write!(out, "<path d=\"{d}\" fill=\"{flat}\"/>").expect("write to String");
                     match marking {
-                        Some(color) if self.m.pattern == crate::traits::Pattern::Tuxedo => {
+                        Some(color) if self.m.pattern.solid_in_ink() => {
                             write!(
                                 out,
                                 "<g clip-path=\"url(#{clip})\">{}</g>",
@@ -608,10 +612,15 @@ impl Renderer<'_> {
                             .expect("write to String");
                         }
                         Some(_) => {
+                            let fill = if self.m.pattern.inked() {
+                                hex(pal.eye[0])
+                            } else {
+                                format!("url(#{id}-ht)")
+                            };
                             write!(
                                 out,
                                 "<g clip-path=\"url(#{clip})\" opacity=\".9\">{}</g>",
-                                markings(&format!("url(#{id}-ht)"))
+                                markings(&fill)
                             )
                             .expect("write to String");
                         }
