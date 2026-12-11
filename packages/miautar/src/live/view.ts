@@ -32,6 +32,21 @@ interface Ear {
 
 const num = (el: Element, key: string) => Number(el.getAttribute(`data-${key}`) ?? 0)
 
+const writer = () => {
+  const written = new WeakMap<Element, Record<string, string>>()
+  return (el: Element | null, name: string, value: string) => {
+    if (!el) return
+    let slots = written.get(el)
+    if (!slots) {
+      slots = {}
+      written.set(el, slots)
+    }
+    if (slots[name] === value) return
+    slots[name] = value
+    el.setAttribute(name, value)
+  }
+}
+
 export const view = (svg: SVGSVGElement): View => (svg.querySelector('[data-part="sprite"]') ? sprites(svg) : vector(svg))
 
 const vector = (svg: SVGSVGElement): View => {
@@ -90,7 +105,7 @@ const vector = (svg: SVGSVGElement): View => {
     return g
   }
 
-  const set = (el: Element | null, name: string, value: string) => el?.setAttribute(name, value)
+  const set = writer()
 
   return {
     apply(pose) {
@@ -110,18 +125,20 @@ const vector = (svg: SVGSVGElement): View => {
           amount >= 0
             ? `rotate(${f(out * amount)} ${ear.x} ${ear.y})`
             : `translate(${ear.ix} ${ear.iy}) skewX(${f(-out * amount)}) scale(1 ${f(1 - amount * 0.006)}) translate(${-ear.ix} ${-ear.iy})`
-        ear.el.setAttribute("transform", `translate(${f(-pose.yaw * 0.8)} ${f(-pose.pitch * 0.9)}) ${bend}`)
+        set(ear.el, "transform", `translate(${f(-pose.yaw * 0.8)} ${f(-pose.pitch * 0.9)}) ${bend}`)
       }
 
       const [gx, gy] = pose.gaze
       for (const eye of eyes) {
         const { x, y, rx, ry } = eye
         const shift = eye.pupil ? [gx * 0.9, gy * 0.7] : [gx * rx * 0.3, gy * ry * 0.2]
-        eye.look.setAttribute(
+        set(
+          eye.look,
           "transform",
           `translate(${f(shift[0] ?? 0)} ${f(shift[1] ?? 0)}) translate(${x} ${y}) scale(${f(pose.eye)}) translate(${-x} ${-y})`,
         )
-        eye.pupil?.setAttribute(
+        set(
+          eye.pupil,
           "transform",
           `translate(${f(gx * rx * 0.38)} ${f(gy * ry * 0.3)}) translate(${x} ${y}) scale(${f(1 + pose.dilate * 0.55)} ${f(1 + pose.dilate * 0.15)}) translate(${-x} ${-y})`,
         )
@@ -142,7 +159,7 @@ const vector = (svg: SVGSVGElement): View => {
           upper < 0.001 && Math.abs(tilt) < 0.05
             ? ""
             : `M${f(x - w)} ${f(top)}L${f(x + w)} ${f(top)}L${f(x + w)} ${f(yr)}Q${f(x)} ${f(ctrl)} ${f(x - w)} ${f(yl)}Z`
-        for (const el of eye.lids) el.setAttribute("d", lid)
+        for (const el of eye.lids) set(el, "d", lid)
         const lowCenter = y + ry + 0.6 - 2 * (ry + 0.6) * low
         const lowCorner = lowCenter + ry * 0.55
         const bottom = y + ry + 6
@@ -150,23 +167,25 @@ const vector = (svg: SVGSVGElement): View => {
           low < 0.01
             ? ""
             : `M${f(x - w)} ${f(bottom)}L${f(x + w)} ${f(bottom)}L${f(x + w)} ${f(lowCorner)}Q${f(x)} ${f(2 * lowCenter - lowCorner)} ${f(x - w)} ${f(lowCorner)}Z`
-        for (const el of eye.lows) el.setAttribute("d", lowPath)
+        for (const el of eye.lows) set(el, "d", lowPath)
         if (eye.lash) {
           const closed = clamp((upper - 0.78) / 0.18, 0, 1)
           const ly = y + ry * 0.25
           const curve = (pose.sleeping ? ry * 0.28 : ry * 0.38) * pose.arc
           const lift = pose.arc < 0 ? ry * 0.35 * -pose.arc : 0
-          eye.lash.setAttribute(
+          set(
+            eye.lash,
             "d",
             `M${f(x - rx * 1.05)} ${f(ly - 0.4 + lift)}Q${f(x)} ${f(ly + curve * 2 + lift)} ${f(x + rx * 1.05)} ${f(ly - 0.4 + lift)}`,
           )
-          eye.lash.setAttribute("opacity", f(closed))
+          set(eye.lash, "opacity", f(closed))
         }
       }
 
       for (const w of whiskers) {
         const sign = w.side === 0 ? 1 : -1
-        w.el.setAttribute(
+        set(
+          w.el,
           "transform",
           `rotate(${f(sign * (pose.whisk * 0.12 + pose.open * 5 + pose.smile * 2))} ${w.side === 0 ? 29 : 71} 67)`,
         )
@@ -192,15 +211,15 @@ const vector = (svg: SVGSVGElement): View => {
         const by = 68.8 + open * 6.2 + Math.max(0, smile) * 0.6
         const round = half * 0.75
         const d = `M${f(50 - half)} ${f(cy)}Q50 ${f(68.1 - smile * 0.3)} ${f(50 + half)} ${f(cy)}C${f(50 + half + 0.3)} ${f(by - 1.5)} ${f(50 + round)} ${f(by)} 50 ${f(by)}C${f(50 - round)} ${f(by)} ${f(50 - half - 0.3)} ${f(by - 1.5)} ${f(50 - half)} ${f(cy)}Z`
-        for (const shape of shapes) shape.setAttribute("d", d)
+        for (const shape of shapes) set(shape, "d", d)
         set(tongue, "cy", f(by - 0.4))
         set(tongue, "rx", f(half * 0.75))
       }
 
       const thought = pose.thinking ? ensureBubble() : bubble
       if (thought) {
-        thought.setAttribute("opacity", pose.thinking ? "1" : "0")
-        if (pose.thinking) dots.forEach((dot, i) => dot.setAttribute("cy", f(15 - Math.max(0, Math.sin(t * 7 - i * 0.9)) * 1.6)))
+        set(thought, "opacity", pose.thinking ? "1" : "0")
+        if (pose.thinking) dots.forEach((dot, i) => set(dot, "cy", f(15 - Math.max(0, Math.sin(t * 7 - i * 0.9)) * 1.6)))
       }
       if (pose.sleeping && overlay && t >= nextZ) {
         const z = document.createElementNS(NS, "text")
@@ -222,10 +241,10 @@ const vector = (svg: SVGSVGElement): View => {
           return false
         }
         const k = age / 2.6
-        z.el.setAttribute("x", f(64 + k * 12 + Math.sin(age * 3) * 1.5 + z.drift))
-        z.el.setAttribute("y", f(30 - k * 22))
-        z.el.setAttribute("font-size", f(6 + k * 6))
-        z.el.setAttribute("opacity", f(Math.min(1, age * 4) * (1 - k)))
+        set(z.el, "x", f(64 + k * 12 + Math.sin(age * 3) * 1.5 + z.drift))
+        set(z.el, "y", f(30 - k * 22))
+        set(z.el, "font-size", f(6 + k * 6))
+        set(z.el, "opacity", f(Math.min(1, age * 4) * (1 - k)))
         return true
       })
     },
@@ -248,6 +267,7 @@ const sprites = (svg: SVGSVGElement): View => {
   const body = svg.querySelector('[data-part="body"]')
   const frames = new Map([...svg.querySelectorAll('[data-part="sprite"]')].map((el) => [el.getAttribute("data-pose") ?? "", el]))
   let shown = "idle"
+  const set = writer()
   return {
     apply(pose) {
       let name = poses[pose.mood]
@@ -260,7 +280,7 @@ const sprites = (svg: SVGSVGElement): View => {
         frames.get(name)?.removeAttribute("display")
         shown = name
       }
-      body?.setAttribute("transform", `translate(0 ${Math.round(pose.hop / 3.2)})`)
+      set(body, "transform", `translate(0 ${Math.round(pose.hop / 3.2)})`)
     },
   }
 }

@@ -148,15 +148,20 @@ export class Motion {
   private phrase = 0
   private loud = false
   private queue: Array<{ at: number; run: () => void }> = []
+  private readonly list: ReadonlyArray<Spring> = Object.values(this.springs)
   private readonly next = { saccade: 0.4, blink: 1, twitch: 3, sniff: 6, nod: 2, syllable: 0, think: 1.5 }
 
   constructor(
     private readonly random: () => number = Math.random,
-    private readonly reduced = false,
+    private reduced = false,
   ) {
     this.next.blink = this.between(1, 3)
     this.next.twitch = this.between(2, 6)
     this.next.sniff = this.between(5, 10)
+  }
+
+  reduce(reduced: boolean) {
+    this.reduced = reduced
   }
 
   get mood(): Mood {
@@ -202,14 +207,22 @@ export class Motion {
     const shape = shapes[this.current]
     const since = t - this.reactedAt
     const reaction: Reaction = since < 0.22 ? "squeeze" : since < 1.6 ? "joy" : null
-    const base: Shape = { ...shape, ...(reaction === "joy" ? shapes.happy : {}), ...(reaction === "squeeze" ? squeeze : {}) }
+    const base: Shape =
+      reaction === null ? shape : { ...shape, ...(reaction === "joy" ? shapes.happy : squeeze) }
 
-    for (const item of this.queue.filter((entry) => entry.at <= t)) item.run()
-    this.queue = this.queue.filter((entry) => entry.at > t)
+    if (this.queue.length > 0) {
+      const due = this.queue.filter((entry) => entry.at <= t)
+      if (due.length > 0) {
+        this.queue = this.queue.filter((entry) => entry.at > t)
+        for (const item of due) item.run()
+      }
+    }
 
-    const ears = typeof base.ear === "number" || base.ear === undefined ? [base.ear ?? 0, base.ear ?? 0] : base.ear
-    s.ear0.target = (ears[0] ?? 0) - s.roll.velocity * 0.9
-    s.ear1.target = (ears[1] ?? 0) + s.roll.velocity * 0.9
+    const pair = base.ear
+    const earLeft = typeof pair === "number" ? pair : pair === undefined ? 0 : pair[0]
+    const earRight = typeof pair === "number" ? pair : pair === undefined ? 0 : pair[1]
+    s.ear0.target = earLeft - s.roll.velocity * 0.9
+    s.ear1.target = earRight + s.roll.velocity * 0.9
     s.lid.target = base.lid ?? 0
     s.low.target = base.low ?? 0
     s.slope.target = base.slope ?? 0
@@ -297,7 +310,7 @@ export class Motion {
     s.squash.target = 0
     s.sniff.target = 0
     s.whisk.target = 0
-    for (const spring of Object.values(s)) spring.step(dt)
+    for (const spring of this.list) spring.step(dt)
 
     const breathe = this.reduced ? 0 : Math.sin((t * Math.PI * 2) / (base.sleep ? 4.6 : 3.4)) * (base.breathe ?? 1)
     return {

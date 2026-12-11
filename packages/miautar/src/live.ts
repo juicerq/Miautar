@@ -37,17 +37,49 @@ interface Instance {
   readonly view: View
   readonly follow: boolean
   visible: boolean
+  until: number
   rect: DOMRect | null
   manual: { x: number; y: number } | null
   spoken: { level: number; tone: number; at: number } | null
   listener: Listener | null
 }
 
+const TRACK = 1400
+const SETTLE = 2500
+
 const active = new Set<Instance>()
 const pointer = { x: 0, y: 0, at: -Infinity }
 let frame = 0
 let last = 0
 let stale = true
+let attached = false
+let media: MediaQueryList | null = null
+
+const reducing = () => media?.matches ?? false
+
+const needs = (instance: Instance, now: number) => {
+  if (!instance.visible) return false
+  if (!reducing() || instance.listener || now < instance.until) return true
+  return instance.follow && now - pointer.at < TRACK + SETTLE
+}
+
+const pending = (now: number) => {
+  for (const instance of active) if (needs(instance, now)) return true
+  return false
+}
+
+const wake = () => {
+  if (frame || !attached) return
+  const now = performance.now()
+  if (!pending(now)) return
+  last = now
+  frame = requestAnimationFrame(loop)
+}
+
+const touch = (instance: Instance) => {
+  instance.until = performance.now() + SETTLE
+  wake()
+}
 
 const markStale = () => {
   stale = true
@@ -57,20 +89,34 @@ const onPointer = (event: PointerEvent) => {
   pointer.x = event.clientX
   pointer.y = event.clientY
   pointer.at = performance.now()
+  wake()
 }
 
-const start = () => {
-  if (frame) return
+const onReduced = () => {
+  const reduced = reducing()
+  for (const instance of active) {
+    instance.motion.reduce(reduced)
+    instance.until = performance.now() + SETTLE
+  }
+  wake()
+}
+
+const attach = () => {
+  if (attached) return
+  attached = true
+  media ??= typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
+  media?.addEventListener("change", onReduced)
   addEventListener("pointermove", onPointer, { passive: true })
   addEventListener("scroll", markStale, { passive: true, capture: true })
   addEventListener("resize", markStale, { passive: true })
-  last = performance.now()
-  frame = requestAnimationFrame(loop)
 }
 
-const stop = () => {
+const detach = () => {
+  if (!attached) return
+  attached = false
   cancelAnimationFrame(frame)
   frame = 0
+  media?.removeEventListener("change", onReduced)
   removeEventListener("pointermove", onPointer)
   removeEventListener("scroll", markStale, { capture: true })
   removeEventListener("resize", markStale)
@@ -103,7 +149,7 @@ function loop(now: number) {
   last = now
   const tracking = now - pointer.at < 1400
   for (const instance of active) {
-    if (!instance.visible) continue
+    if (!needs(instance, now)) continue
     let look: Look | null = null
     if (instance.manual) {
       look = { x: instance.manual.x, y: instance.manual.y, near: false }
@@ -125,8 +171,8 @@ function loop(now: number) {
     else if (instance.spoken && now - instance.spoken.at < 250) voice = instance.spoken
     instance.view.apply(instance.motion.tick(dt, look, voice))
   }
-  stale = false
-  frame = requestAnimationFrame(loop)
+  if (tracking) stale = false
+  frame = pending(now) ? requestAnimationFrame(loop) : 0
 }
 
 const sources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
@@ -136,8 +182,8 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   target.innerHTML = run("svg", name, render, [["rig", "true"]])
   const svg = target.querySelector("svg")
   if (!svg) throw new MiautarError("the core returned no svg")
-  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-  const motion = new Motion(Math.random, reduced)
+  attach()
+  const motion = new Motion(Math.random, reducing())
   if (mood) motion.set(mood)
   const instance: Instance = {
     svg,
@@ -145,6 +191,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     view: view(svg),
     follow: follow ?? true,
     visible: true,
+    until: 0,
     rect: null,
     manual: null,
     spoken: null,
@@ -155,20 +202,24 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
       ? new IntersectionObserver((entries) => {
           for (const entry of entries) instance.visible = entry.isIntersecting
           instance.rect = null
+          if (instance.visible) touch(instance)
         })
       : null
   observer?.observe(svg)
-  const onClick = () => motion.boop()
+  const onClick = () => {
+    motion.boop()
+    touch(instance)
+  }
   if (boop ?? true) {
     svg.addEventListener("click", onClick)
     svg.style.cursor = "pointer"
   }
-  let detach: (() => void) | null = null
+  let unlisten: (() => void) | null = null
   active.add(instance)
-  start()
+  touch(instance)
 
   const voice = (source: VoiceSource) => {
-    detach?.()
+    unlisten?.()
     let context: BaseAudioContext
     let node: AudioNode
     let owned: AudioContext | null = null
@@ -205,9 +256,11 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
       node.disconnect(analyser)
       instance.listener = null
       void owned?.close()
-      detach = null
+      unlisten = null
+      touch(instance)
     }
-    detach = release
+    unlisten = release
+    touch(instance)
     return release
   }
 
@@ -216,24 +269,30 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     get mood() {
       return motion.mood
     },
-    set: (next) => motion.set(next),
-    boop: () => motion.boop(),
+    set: (next) => {
+      motion.set(next)
+      touch(instance)
+    },
+    boop: onClick,
     look: (x, y) => {
       instance.manual = { x, y }
+      touch(instance)
     },
     release: () => {
       instance.manual = null
+      touch(instance)
     },
     speak: (level, tone = 0.5) => {
       instance.spoken = { level, tone, at: performance.now() }
+      touch(instance)
     },
     voice,
     destroy: () => {
-      detach?.()
+      unlisten?.()
       observer?.disconnect()
       svg.removeEventListener("click", onClick)
       active.delete(instance)
-      if (active.size === 0) stop()
+      if (active.size === 0) detach()
     },
   }
 }
