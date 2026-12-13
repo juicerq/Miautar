@@ -1,6 +1,4 @@
-use std::sync::OnceLock;
-
-use crate::math::{hypot, pow};
+use crate::math::{hypot, pow, powi, sqrt};
 use crate::shape::{Form, Shape};
 
 pub(crate) const GRID: usize = 128;
@@ -9,12 +7,6 @@ pub(crate) const EXTENT: f64 = 56.0;
 const DEPTH: f64 = 0.58;
 const LIGHT: [f64; 3] = [-0.34, -0.72, 0.6];
 const GLINT: [f64; 3] = [-0.2, -0.46, 0.865];
-
-pub(crate) fn tones(shape: Shape) -> &'static [u8] {
-    static TONES: [OnceLock<Vec<u8>>; Shape::ALL.len()] =
-        [const { OnceLock::new() }; Shape::ALL.len()];
-    TONES[shape as usize].get_or_init(|| shade(shape.form()))
-}
 
 fn coverage(form: &Form, size: usize) -> Vec<f64> {
     const LINES: usize = 4;
@@ -50,12 +42,9 @@ fn coverage(form: &Form, size: usize) -> Vec<f64> {
 fn inflate(form: &Form, size: usize, passes: usize, coarse: &[f64]) -> Vec<f64> {
     let cover = coverage(form, size);
     let cell = 2.0 * EXTENT / size as f64;
-    let mut height = vec![0.0; size * size];
-    if !coarse.is_empty() {
-        for (i, value) in height.iter_mut().enumerate() {
-            *value = coarse[i / size / 2 * (size / 2) + i % size / 2];
-        }
-    }
+    let mut height: Vec<f64> = (0..size * size)
+        .map(|i| coarse[i / size / 2 * (size / 2) + i % size / 2])
+        .collect();
     for pass in 0..passes {
         let drive = if pass + 12 > passes { 1.0 } else { 1.9 };
         for y in 1..size - 1 {
@@ -74,17 +63,14 @@ fn inflate(form: &Form, size: usize, passes: usize, coarse: &[f64]) -> Vec<f64> 
     height
 }
 
-fn powi(base: f64, exponent: u32) -> f64 {
-    (0..exponent).fold(1.0, |power, _| power * base)
-}
-
 fn smoothstep(from: f64, to: f64, value: f64) -> f64 {
     let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
-fn shade(form: &Form) -> Vec<u8> {
-    let small = inflate(form, GRID / 4, 60, &[]);
+pub(crate) fn tones(shape: Shape) -> Vec<u8> {
+    let form = shape.form();
+    let small = inflate(form, GRID / 4, 60, &[0.0; GRID * GRID / 64]);
     let medium = inflate(form, GRID / 2, 30, &small);
     let height = inflate(form, GRID, 20, &medium);
     let peak = height.iter().copied().fold(0.0, f64::max);
@@ -113,7 +99,7 @@ fn lit([nx, ny, nz]: [f64; 3], height: f64) -> f64 {
     let wrap = ((dot(LIGHT) + 0.55) / 1.55).max(0.0);
     let crease = 1.0 - smoothstep(0.0, 0.22, height);
     let edge = 1.0 - nz;
-    let rim = edge * edge * edge.sqrt();
+    let rim = edge * edge * sqrt(edge);
     let sky = (-ny * 0.75 - nx * 0.25).max(0.0);
     let bounce = ny.max(0.0);
     let glint = dot(GLINT).max(0.0);

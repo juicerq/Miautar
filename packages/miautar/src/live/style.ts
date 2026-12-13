@@ -9,30 +9,39 @@ const states = expressions
   .join("")
 
 export const style = `
-:host { position: relative; display: block; aspect-ratio: 1; content-visibility: auto; }
+:host {
+  --beat: calc(3.6s * var(--pace));
+  --start: calc(var(--phase) * -4s);
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  content-visibility: auto;
+}
+:host([data-mood="thinking"]) { --beat: 1.92s; --start: calc(var(--phase) * -1s); }
+:host([data-mood="listening"]) { --beat: 1.7s; --start: calc(var(--phase) * -0.4s); }
 div, svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 [class*="on-"] { opacity: 0; transition: opacity 0.16s; }
-.body { transition-duration: 0.35s; }
+.body, .glow { transition: opacity 0.35s; }
 .stance { transition: transform 0.5s cubic-bezier(0.34, 1.4, 0.64, 1); }
 .gaze { transition: transform 0.25s ease-out; }
 .lift, .hop { transform-origin: var(--foot); }
 .face, .eyes { transform-origin: var(--face); }
-.ground { transform-origin: 50% 95%; }
-.glow { transition: opacity 0.35s; }
-.ticks { transform-origin: 62% 36%; }
+.shade { transform-origin: 50% 95%; }
+.ticks { transform-origin: var(--ticks); }
 .n1 { --turn: 0.16s; }
 .n2 { --turn: 0.32s; }
 ${states}
-:host(:is([data-mood="idle"], [data-mood="happy"])) .lift { animation: float calc(3.6s * var(--pace)) calc(var(--phase) * -4s) infinite ease-in-out; }
-:host(:is([data-mood="idle"], [data-mood="happy"])) .ground { animation: hover calc(3.6s * var(--pace)) calc(var(--phase) * -4s) infinite ease-in-out; }
+:host(:is([data-mood="idle"], [data-mood="happy"])) .lift { animation: float var(--beat) var(--start) infinite ease-in-out; }
+:host(:is([data-mood="idle"], [data-mood="happy"])) .shade { animation: hover var(--beat) var(--start) infinite ease-in-out; }
 :host([data-mood="idle"]) .face { animation: glance calc(9s * var(--pace)) calc(var(--phase) * -9s) infinite ease-in-out; }
 :host([data-mood="idle"]) .eyes.on-idle { animation: blink calc(5.2s * var(--pace)) calc(var(--phase) * -5s) infinite; }
-:host([data-mood="thinking"]) .lift { animation: labor 1.92s calc(var(--phase) * -1s) infinite ease-in-out; }
-:host([data-mood="thinking"]) .face { animation: watch 1.92s calc(var(--phase) * -1s) infinite ease-in-out; }
-:host([data-mood="thinking"]) .ball { animation: juggle 0.96s calc(var(--turn, 0s) - var(--phase) * 1s) infinite ease-in-out; }
-:host([data-mood="listening"]) .lift { animation: call 1.7s calc(var(--phase) * -0.4s) infinite; }
-:host([data-mood="listening"]) .ground { animation: land 1.7s calc(var(--phase) * -0.4s) infinite; }
-:host([data-mood="listening"]) .ticks { animation: ring 1.7s calc(var(--phase) * -0.4s) infinite; }
+:host([data-mood="thinking"]) .lift { animation: labor var(--beat) var(--start) infinite ease-in-out; }
+:host([data-mood="thinking"]) .face { animation: watch var(--beat) var(--start) infinite ease-in-out; }
+:host([data-mood="thinking"]) .ball { animation: juggle calc(var(--beat) / 2) calc(var(--start) + var(--turn, 0s)) infinite ease-in-out; }
+:host([data-mood="listening"]) .lift { animation: call var(--beat) var(--start) infinite; }
+:host([data-mood="listening"]) .shade { animation: land var(--beat) var(--start) infinite; }
+:host([data-mood="listening"]) .ticks { animation: ring var(--beat) var(--start) infinite; }
 :host([data-mood="listening"]) .eyes.on-listening { animation: blink 3.6s calc(var(--phase) * -3s) infinite; }
 :host([data-mood="sad"]) .glow { opacity: 0; }
 :host([data-gazing]) .face { animation: none; }

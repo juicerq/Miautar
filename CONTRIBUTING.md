@@ -26,7 +26,7 @@ The npm build needs the `wasm32-unknown-unknown` Rust target and `wasm-opt` from
 
 A name must render the same bytes forever within a generation.
 
-- Shape, color, side, tilt and rhythm are read from per-key hashes, so adding a key never moves the others. The order of `Shape` and `Hue` and the keys in `src/miautar.rs` decide which name gets which face: changing any of them belongs to the next generation.
+- Shape, color, side, tilt and rhythm are read from per-key hashes, so adding a key never moves the others. The order of `Shape` and `Hue` and the keys in `src/miautar.rs` decide which name gets which face: changing any of them belongs to the next generation. The numbers in those keys carry no meaning: they were searched so that the first group of names to use the library gets one distinct shape and color each, and any other number would work.
 - Trigonometry, powers and roots go through `src/math.rs`, which uses basic IEEE arithmetic only, so output never depends on a platform's math library.
 - The Rust crate normalizes names to NFC through its `nfc` feature. The WebAssembly build turns it off and lets JavaScript's `String.prototype.normalize` do the same work, which saves 125 KB.
 

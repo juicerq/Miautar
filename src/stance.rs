@@ -26,7 +26,7 @@ impl Scale {
                 MEDIUM_BELOW..LARGE_FROM => 1.3,
                 LARGE_FROM.. => 1.2,
             },
-            extent: if small { 91.0 } else { 84.0 },
+            extent: if small { 88.0 } else { 84.0 },
             foot: if small { 96.0 } else { 92.0 },
         }
     }
@@ -64,16 +64,11 @@ impl Stance {
         };
         let [left, right, top, bottom] = reach(tilt);
         let fit = scale.extent / (right - left).max(bottom - top);
-        let foot = if scale.small {
-            (100.0 + (bottom - top) * fit) / 2.0
-        } else {
-            scale.foot
-        };
         let stretch = p(stretch.x * fit, stretch.y * fit);
         let [left, right, _, bottom] = reach(turn);
         Self {
             x: shift.x - (left + right) / 2.0 * stretch.x,
-            y: foot + shift.y - 50.0 - bottom * stretch.y,
+            y: scale.foot + shift.y - 50.0 - bottom * stretch.y,
             stretch,
             turn,
         }

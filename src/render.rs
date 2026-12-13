@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use crate::color::{Color, Oklch};
 use crate::eyes;
-use crate::geometry::{P, n};
+use crate::geometry::{P, n, p};
 use crate::image;
 use crate::miautar::Miautar;
 use crate::options::{Background, Expression, Options};
@@ -29,7 +29,10 @@ pub(crate) fn svg(m: &Miautar, o: &Options) -> String {
     }
     out.push_str(&backdrop(m, o));
     if !figure.scale.small {
-        out.push_str(&figure.ground(e));
+        if e != Expression::Sad {
+            out.push_str(&figure.glow());
+        }
+        out.push_str(&figure.shade());
     }
     if e == Expression::Thinking {
         out.extend((0..3).map(|i| figure.ball(i)));
@@ -62,14 +65,17 @@ pub(crate) fn svg(m: &Miautar, o: &Options) -> String {
 pub(crate) fn rig(m: &Miautar, o: &Options) -> String {
     let figure = Figure::new(m, o);
     let (x, y) = eyes::anchor(m, figure.scale);
+    let ticks = figure.ticks_anchor();
     let mut out = format!(
-        "--phase:{};--pace:{};--side:{};--foot:50% {}%;--face:{}% {}%",
+        "--phase:{};--pace:{};--side:{};--foot:50% {}%;--face:{}% {}%;--ticks:{}% {}%",
         n(m.phase),
         n(m.pace),
         n(m.side),
         n(figure.scale.foot),
         n(50.0 + x),
-        n(50.0 + y)
+        n(50.0 + y),
+        n(ticks.x),
+        n(ticks.y)
     );
     for e in Expression::ALL {
         let stance = Stance::new(m, figure.scale, e).css();
@@ -85,7 +91,8 @@ pub(crate) fn rig(m: &Miautar, o: &Options) -> String {
         out.push_str(&layer("backdrop", &backdrop(m, o)));
     }
     if !figure.scale.small {
-        out.push_str(&layer("ground", &figure.ground(Expression::Idle)));
+        out.push_str(&layer("glow", &figure.glow()));
+        out.push_str(&layer("shade", &figure.shade()));
     }
     for i in 0..3 {
         out.push_str(&layer(&format!("ball on-thinking n{i}"), &figure.ball(i)));
@@ -134,22 +141,24 @@ impl<'a> Figure<'a> {
         )
     }
 
-    fn ground(&self, expression: Expression) -> String {
-        let (shade, glow) = if self.dark { (0.75, 0.3) } else { (0.34, 0.1) };
-        let pool = |part: &str, color: &str, rx: f64, ry: f64, opacity: f64| {
-            format!(
-                "<radialGradient id=\"{id}-{part}\"><stop stop-color=\"{color}\"/><stop offset=\".48\" stop-color=\"{color}\" stop-opacity=\".42\"/><stop offset=\"1\" stop-color=\"{color}\" stop-opacity=\"0\"/></radialGradient><ellipse class=\"{part}\" cx=\"50\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"url(#{id}-{part})\" opacity=\"{opacity}\"/>",
-                n(100.0 - ry),
-                n(rx),
-                n(ry),
-                id = self.id,
-            )
-        };
-        let shade = pool("shade", "#141218", 42.0, 5.0, shade);
-        if expression == Expression::Sad {
-            return shade;
-        }
-        pool("glow", &self.m.hue.paint().hex(), 46.0, 8.5, glow) + &shade
+    fn shade(&self) -> String {
+        let opacity = if self.dark { 0.75 } else { 0.34 };
+        self.pool("shade", "#141218", 42.0, 5.0, opacity)
+    }
+
+    fn glow(&self) -> String {
+        let opacity = if self.dark { 0.3 } else { 0.1 };
+        self.pool("glow", &self.m.hue.paint().hex(), 46.0, 8.5, opacity)
+    }
+
+    fn pool(&self, part: &str, color: &str, rx: f64, ry: f64, opacity: f64) -> String {
+        format!(
+            "<radialGradient id=\"{id}-{part}\"><stop stop-color=\"{color}\"/><stop offset=\".48\" stop-color=\"{color}\" stop-opacity=\".42\"/><stop offset=\"1\" stop-color=\"{color}\" stop-opacity=\"0\"/></radialGradient><ellipse cx=\"50\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"url(#{id}-{part})\" opacity=\"{opacity}\"/>",
+            n(100.0 - ry),
+            n(rx),
+            n(ry),
+            id = self.id,
+        )
     }
 
     fn ball(&self, index: usize) -> String {
@@ -170,11 +179,20 @@ impl<'a> Figure<'a> {
         )
     }
 
-    fn ticks(&self) -> String {
-        let (at, turns, start, ends, width) = if self.scale.small {
-            ("60 40", [-4, 38, 80], 20.0, [33.0, 36.0, 33.0], 7.0)
+    fn ticks_anchor(&self) -> P {
+        if self.scale.small {
+            p(60.0, 40.0)
         } else {
-            ("71 27", [6, 38, 70], 10.0, [19.0, 22.0, 19.0], 4.2)
+            p(71.0, 27.0)
+        }
+    }
+
+    fn ticks(&self) -> String {
+        let at = self.ticks_anchor();
+        let (turns, start, ends, width) = if self.scale.small {
+            ([-4, 38, 80], 20.0, [33.0, 36.0, 33.0], 7.0)
+        } else {
+            ([6, 38, 70], 10.0, [19.0, 22.0, 19.0], 4.2)
         };
         let strokes: String = turns
             .iter()
@@ -188,7 +206,9 @@ impl<'a> Figure<'a> {
             })
             .collect();
         format!(
-            "<g transform=\"translate({at})\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\">{strokes}</g>",
+            "<g transform=\"translate({} {})\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\">{strokes}</g>",
+            n(at.x),
+            n(at.y),
             self.m.hue.paint().hex(),
             n(width)
         )

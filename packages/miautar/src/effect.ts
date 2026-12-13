@@ -66,11 +66,7 @@ export const dataUri: (name: string, options?: Options) => Effect.Effect<string,
 
 export const traits: (name: string, identity?: Identity) => Effect.Effect<Traits, RenderError> = attempt(plainTraits)
 
+const mounted = attempt((name, target: Element, options?: LiveOptions) => mount(target, name, options))
+
 export const live = (target: Element, name: string, options?: LiveOptions): Effect.Effect<Live, RenderError, Scope.Scope> =>
-  Effect.acquireRelease(
-    Effect.try({
-      try: () => mount(target, name, options),
-      catch: (cause) => new RenderError({ name, message: cause instanceof MiautarError ? cause.message : String(cause) }),
-    }),
-    (avatar) => Effect.sync(() => avatar.destroy()),
-  )
+  Effect.acquireRelease(mounted(name, target, options), (avatar) => Effect.sync(() => avatar.destroy()))

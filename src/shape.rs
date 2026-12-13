@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use crate::geometry::{P, p};
-use crate::math::{PI, TAU, atan2, exp, hypot, ln, pow, sin_cos};
+use crate::math::{PI, TAU, atan2, exp, hypot, ln, pow, sin_cos, sqrt};
 use crate::options::named;
 
 named!(Shape, UnknownShape, "shape", {
@@ -24,9 +24,24 @@ pub(crate) const RADIUS: f64 = 50.0;
 #[derive(Debug)]
 pub(crate) struct Form {
     pub(crate) outline: Vec<P>,
+    reach: f64,
     pub(crate) face: P,
     pub(crate) face_scale: f64,
     pub(crate) puff: f64,
+    pub(crate) lean: f64,
+}
+
+impl Form {
+    fn new(outline: Vec<P>, face: P, puff: f64) -> Self {
+        Self {
+            outline,
+            reach: 1.0,
+            face,
+            face_scale: 1.0,
+            puff,
+            lean: 1.0,
+        }
+    }
 }
 
 impl Shape {
@@ -37,94 +52,61 @@ impl Shape {
     }
 
     fn build(self) -> Form {
-        let (points, reach, face, face_scale, puff) = match self {
-            Shape::Flower => (
-                lobes(6, 0.6, 0.4, PI / 2.0, 0.045),
-                1.0,
-                p(0.0, -0.04),
-                1.0,
-                3.1,
-            ),
-            Shape::Square => (superellipse(4.6), 0.92, p(0.0, -0.06), 1.0, 3.6),
-            Shape::Hexagon => (
-                rounded(&ring(6, |_| 1.0), &[0.34]),
-                1.0,
-                p(0.0, -0.06),
-                1.0,
-                3.4,
-            ),
-            Shape::Bubble => (polar(bubble), 1.0, p(0.07, -0.08), 1.0, 2.3),
-            Shape::Star => (
-                rounded(
-                    &ring(10, |i| if i % 2 == 0 { 1.0 } else { 0.58 }),
-                    &[0.3, 0.2],
-                ),
-                1.0,
-                p(0.0, 0.04),
-                0.84,
-                2.5,
-            ),
-            Shape::Triangle => (
-                rounded(&ring(3, |_| 1.0), &[0.62]),
-                1.0,
-                p(0.0, 0.16),
-                0.92,
-                2.8,
-            ),
-            Shape::Clover => (
-                lobes(4, 0.5, 0.46, PI / 4.0, 0.05),
-                0.97,
-                p(0.0, -0.02),
-                1.0,
-                2.8,
-            ),
-            Shape::Gear => (
-                lobes(9, 0.8, 0.24, -PI / 2.0, 0.035),
-                1.0,
-                p(0.0, -0.05),
-                1.0,
-                3.2,
-            ),
-            Shape::Plus => (
-                rounded(&PLUS, &[0.34, 0.34, 0.22]),
-                1.0,
-                p(0.0, -0.02),
-                1.0,
-                2.8,
-            ),
-            Shape::Arch => (
-                rounded(
-                    &[
-                        p(-0.82, 0.95),
-                        p(-0.82, -0.95),
-                        p(0.82, -0.95),
-                        p(0.82, 0.95),
-                    ],
-                    &[0.34, 0.95, 0.95, 0.34],
-                ),
-                0.96,
-                p(0.0, -0.16),
-                1.0,
-                3.0,
-            ),
-            Shape::Diamond => (
-                rounded(&ring(4, |_| 1.0), &[0.5]),
-                1.0,
-                p(0.0, -0.04),
-                1.0,
-                2.9,
-            ),
-            Shape::Drop => (polar(drop), 1.0, p(0.0, 0.2), 0.84, 2.4),
+        let form = match self {
+            Shape::Flower => Form::new(lobes(6, 0.6, 0.4, PI / 2.0, 0.045), p(0.0, -0.04), 3.1),
+            Shape::Square => Form {
+                reach: 0.92,
+                ..Form::new(superellipse(4.6), p(0.0, -0.06), 3.6)
+            },
+            Shape::Hexagon => Form::new(rounded(&ring(6, |_| 1.0), &[0.34]), p(0.0, -0.06), 3.4),
+            Shape::Bubble => Form {
+                lean: 0.5,
+                ..Form::new(polar(bubble), p(0.07, -0.08), 2.3)
+            },
+            Shape::Star => {
+                let points = ring(10, |i| if i % 2 == 0 { 1.0 } else { 0.58 });
+                Form {
+                    face_scale: 0.84,
+                    ..Form::new(rounded(&points, &[0.3, 0.2]), p(0.0, 0.04), 2.5)
+                }
+            }
+            Shape::Triangle => Form {
+                face_scale: 0.92,
+                ..Form::new(rounded(&ring(3, |_| 1.0), &[0.62]), p(0.0, 0.16), 2.8)
+            },
+            Shape::Clover => Form {
+                reach: 0.97,
+                ..Form::new(lobes(4, 0.5, 0.46, PI / 4.0, 0.05), p(0.0, -0.02), 2.8)
+            },
+            Shape::Gear => Form::new(lobes(9, 0.8, 0.24, -PI / 2.0, 0.035), p(0.0, -0.05), 3.2),
+            Shape::Plus => Form::new(rounded(&PLUS, &[0.34, 0.34, 0.22]), p(0.0, -0.02), 2.8),
+            Shape::Arch => Form {
+                reach: 0.96,
+                ..Form::new(
+                    rounded(&ARCH, &[0.34, 0.95, 0.95, 0.34]),
+                    p(0.0, -0.16),
+                    3.0,
+                )
+            },
+            Shape::Diamond => Form::new(rounded(&ring(4, |_| 1.0), &[0.5]), p(0.0, -0.04), 2.9),
+            Shape::Drop => Form {
+                face_scale: 0.84,
+                ..Form::new(polar(drop), p(0.0, 0.2), 2.4)
+            },
         };
         Form {
-            outline: fitted(&points, reach * RADIUS),
-            face,
-            face_scale,
-            puff,
+            outline: fitted(&form.outline, form.reach * RADIUS),
+            ..form
         }
     }
 }
 
+const ARCH: [P; 4] = [
+    p(-0.82, 0.95),
+    p(-0.82, -0.95),
+    p(0.82, -0.95),
+    p(0.82, 0.95),
+];
 const ARM: f64 = 0.4;
 const PLUS: [P; 12] = [
     p(-ARM, -1.0),
@@ -166,7 +148,7 @@ fn lobes(count: usize, distance: f64, radius: f64, phase: f64, soft: f64) -> Vec
             let (sin, cos) = sin_cos(angle - phase - i as f64 / count as f64 * TAU);
             let inside = radius * radius - distance * sin * distance * sin;
             if inside > 0.0 && cos > 0.0 {
-                sum += exp((distance * cos + inside.sqrt()) / soft);
+                sum += exp((distance * cos + sqrt(inside)) / soft);
             }
         }
         soft * ln(sum)

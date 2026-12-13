@@ -34,17 +34,13 @@ export class MiautarError extends Error {
   override readonly name = "MiautarError"
 }
 
-const FIELDS = ["shape", "hue", "background", "backgroundColor", "expression", "size", "title", "animate", "idPrefix"] as const
-
-const request = (command: string, name: string, options: Options): Array<Field> => {
-  const normalize = options.normalize ?? true
+const request = (command: string, name: string, { normalize = true, ...options }: Options): Array<Field> => {
   const fields: Array<Field> = [
     ["command", command],
     ["name", normalize ? name.normalize("NFC") : name],
     ["normalize", String(normalize)],
   ]
-  for (const key of FIELDS) {
-    const value = options[key]
+  for (const [key, value] of Object.entries(options)) {
     if (value !== undefined) fields.push([key, String(value)])
   }
   return fields

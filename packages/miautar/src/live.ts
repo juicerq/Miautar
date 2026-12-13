@@ -72,7 +72,7 @@ const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 export const live = (target: Element, name: string, options: LiveOptions = {}): Live => {
   const { mood: first = "idle", follow: follows = true, boop: reacts = true, ...render } = options
-  const rig = run("rig", name, render)
+  const rig = run("rig", name, { ...render, expression: first })
   const end = rig.indexOf("\n")
 
   const element = document.createElement("div")
@@ -101,16 +101,16 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   const blend = (change: () => void) => {
     if (still()) return change()
     const pose = (node: HTMLElement) => new DOMMatrix(getComputedStyle(node).transform)
-    const from = loops.map(pose)
+    const before = loops.map((node) => [node, pose(node)] as const)
     change()
-    loops.forEach((node, index) => {
-      const gap = from[index]?.multiply(pose(node).inverse())
+    for (const [node, from] of before) {
+      const gap = from.multiply(pose(node).inverse())
       node.parentElement?.animate([{ transform: String(gap) }, { transform: "none" }], {
         duration: 320,
         easing: "ease-out",
         composite: "add",
       })
-    })
+    }
   }
 
   const hop = () => {
@@ -119,7 +119,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
       [
         { transform: "none" },
         { transform: "scale(1.05, 0.92)", offset: 0.22 },
-        { transform: "translateY(-5%) scale(0.98, 1)", offset: 0.52 },
+        { transform: "translateY(-4%) scale(0.98, 1)", offset: 0.52 },
         { transform: "scale(1.03, 0.97)", offset: 0.8 },
         { transform: "none" },
       ],
@@ -155,7 +155,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   const follower: Follower = {
     element,
     look: (x, y) => {
-      if (!held) look(x, y)
+      if (!held && !still()) look(x, y)
     },
     rest: () => {
       if (!held) rest()

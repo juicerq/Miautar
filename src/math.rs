@@ -18,8 +18,16 @@ pub(crate) fn to_radians(degrees: f64) -> f64 {
     degrees * (PI / 180.0)
 }
 
+pub(crate) fn sqrt(x: f64) -> f64 {
+    x.sqrt()
+}
+
+pub(crate) fn powi(x: f64, n: u32) -> f64 {
+    (0..n).fold(1.0, |power, _| power * x)
+}
+
 pub(crate) fn hypot(x: f64, y: f64) -> f64 {
-    (x * x + y * y).sqrt()
+    sqrt(x * x + y * y)
 }
 
 fn sin_poly(x: f64) -> f64 {

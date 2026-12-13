@@ -75,7 +75,6 @@ impl Miautar {
             .shape
             .unwrap_or_else(|| pick(&Shape::ALL, seed.unit(SHAPE_KEY)));
         let side = pick(&[-1.0, 1.0], seed.unit(SIDE_KEY));
-        let lean = if shape == Shape::Bubble { 0.5 } else { 1.0 };
         Self {
             digest: seed.digest(),
             shape,
@@ -83,7 +82,7 @@ impl Miautar {
                 .hue
                 .unwrap_or_else(|| pick(&Hue::ALL, seed.unit(HUE_KEY))),
             side,
-            tilt: -side * lean * (4.0 + 7.0 * seed.unit("tilt")),
+            tilt: -side * shape.form().lean * (4.0 + 7.0 * seed.unit("tilt")),
             phase: seed.unit("phase"),
             pace: 0.88 + 0.26 * seed.unit("pace"),
         }
@@ -129,6 +128,11 @@ impl Miautar {
 
     #[cfg(feature = "png")]
     pub fn png(&self, options: &Options, pixels: u32) -> Result<Vec<u8>, crate::png::PngError> {
-        crate::png::rasterize(&self.render(options), pixels)
+        let size = options.size.or(Some(pixels));
+        let svg = self.render(&Options {
+            size,
+            ..options.clone()
+        });
+        crate::png::rasterize(&svg, pixels)
     }
 }

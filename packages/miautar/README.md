@@ -59,7 +59,7 @@ avatar.destroy()
 
 `live` accepts the render options plus `mood`, `follow: false` to ignore the pointer and `boop: false` to ignore clicks. It replaces the content of the target. The avatar lives in a shadow root, so page styles and ids never touch it.
 
-The loops are CSS animations of `transform` and `opacity` on whole layers, which the browser runs on its compositor. JavaScript runs only when the mood changes, the pointer moves over a page with following avatars, or someone clicks. Avatars pause offscreen and hold still under `prefers-reduced-motion`. In Effect, `Miautar.live(element, name)` is a scoped resource that destroys the avatar when the scope closes.
+The loops are CSS animations of `transform` and `opacity` on whole layers, which the browser runs on its compositor. JavaScript runs only when the mood changes, someone clicks, or the pointer moves on a page with avatars that follow it. Avatars pause offscreen and hold still under `prefers-reduced-motion`. In Effect, `Miautar.live(element, name)` is a scoped resource that destroys the avatar when the scope closes.
 
 ## Options
 
@@ -80,7 +80,7 @@ The loops are CSS animations of `transform` and `opacity` on whole layers, which
 
 ## Size
 
-The core is about 141 KB of WebAssembly (60 KB gzipped), embedded in the package as base64 so it works in Node, Bun, Deno, browsers and edge runtimes without bundler configuration. An SVG weighs 6 to 11 KB, because it carries the shaded clay as a small PNG. Under a content security policy, allow `'wasm-unsafe-eval'` in `script-src` and `data:` in `img-src`. React Native's Hermes has no WebAssembly and is not supported.
+The core is about 141 KB of WebAssembly (60 KB gzipped), embedded in the package as base64 so it works in Node, Bun, Deno, browsers and edge runtimes without bundler configuration. An SVG weighs 6 to 12 KB, because it carries the shaded clay as a small PNG. Under a content security policy, allow `'wasm-unsafe-eval'` in `script-src` and `data:` in `img-src`. React Native's Hermes has no WebAssembly and is not supported.
 
 ## Coming from 0.2
 

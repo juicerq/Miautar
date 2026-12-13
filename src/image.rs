@@ -20,9 +20,10 @@ fn pixels(shape: Shape) -> &'static [u8] {
         [const { OnceLock::new() }; Shape::ALL.len()];
     PIXELS[shape as usize].get_or_init(|| {
         const DIFFERENCE_FROM_ABOVE: u8 = 2;
+        let shades = tones(shape);
         let mut above = &[0; GRID][..];
         let mut rows = Vec::with_capacity(GRID * (GRID + 1));
-        for row in tones(shape).as_chunks::<GRID>().0 {
+        for row in shades.as_chunks::<GRID>().0 {
             rows.push(DIFFERENCE_FROM_ABOVE);
             rows.extend(row.iter().zip(above).map(|(a, b)| a.wrapping_sub(*b)));
             above = row;
