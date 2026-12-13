@@ -1,9 +1,6 @@
-use std::fmt::Write;
+use std::str::FromStr;
 
-use miautar::{
-    Background, Color, Config, Expression, Miautar, Options, Overrides, Style, TRAIT_KEYS,
-    named_position, variant_names,
-};
+use miautar::{Background, Color, Config, Expression, Hue, Miautar, Options, Shape};
 
 fn read_u32(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
@@ -28,25 +25,16 @@ fn fields(bytes: &[u8]) -> Result<Vec<(&str, &str)>, String> {
     Ok(out)
 }
 
-fn number(key: &str, value: &str) -> Result<f64, String> {
-    let bits = value
-        .strip_prefix('#')
-        .and_then(|hex| u64::from_str_radix(hex, 16).ok())
-        .ok_or_else(|| format!("`{key}` must be an encoded number, got `{value}`"))?;
-    let number = f64::from_bits(bits);
-    if number.is_finite() {
-        Ok(number)
-    } else {
-        Err(format!("`{key}` must be finite"))
-    }
-}
-
 fn flag(key: &str, value: &str) -> Result<bool, String> {
     match value {
         "true" => Ok(true),
         "false" => Ok(false),
         _ => Err(format!("`{key}` must be true or false, got `{value}`")),
     }
+}
+
+fn parsed<T: FromStr<Err: ToString>>(value: &str) -> Result<T, String> {
+    value.parse().map_err(|e: T::Err| e.to_string())
 }
 
 struct Request {
@@ -60,25 +48,17 @@ fn request(bytes: &[u8]) -> Result<Request, String> {
     let mut command = None;
     let mut name = None;
     let mut config = Config::new();
-    let mut overrides = Overrides::new();
     let mut options = Options::new();
     for (key, value) in fields(bytes)? {
         match key {
             "command" => command = Some(value.to_string()),
             "name" => name = Some(value.to_string()),
             "normalize" => config.normalize = flag(key, value)?,
-            "mixed" => config.mixed = flag(key, value)?,
-            "hue" => config.hue = Some(number(key, value)?),
-            "style" => options.style = value.parse::<Style>().map_err(|e| e.to_string())?,
-            "background" => {
-                options.background = value.parse::<Background>().map_err(|e| e.to_string())?
-            }
-            "backgroundColor" => {
-                options.background_color = Some(value.parse::<Color>().map_err(|e| e.to_string())?)
-            }
-            "expression" => {
-                options.expression = value.parse::<Expression>().map_err(|e| e.to_string())?
-            }
+            "shape" => config.shape = Some(parsed(value)?),
+            "hue" => config.hue = Some(parsed(value)?),
+            "background" => options.background = parsed(value)?,
+            "backgroundColor" => options.background_color = Some(parsed::<Color>(value)?),
+            "expression" => options.expression = parsed(value)?,
             "size" => {
                 options.size = Some(
                     value
@@ -88,30 +68,10 @@ fn request(bytes: &[u8]) -> Result<Request, String> {
             }
             "title" => options.title = Some(value.to_string()),
             "animate" => options.animate = flag(key, value)?,
-            "contrast" => options.contrast = flag(key, value)?,
-            "rig" => options.rig = flag(key, value)?,
             "idPrefix" => options.id_prefix = Some(value.to_string()),
-            _ => match key.strip_prefix("trait.") {
-                Some(trait_key) if TRAIT_KEYS.contains(&trait_key) => {
-                    let mut positions = Vec::new();
-                    for token in value.split(',').filter(|token| !token.is_empty()) {
-                        let position = if token.starts_with('#') {
-                            number(key, token)?
-                        } else {
-                            named_position(trait_key, token).ok_or_else(|| {
-                                format!("invalid value `{token}` for trait `{trait_key}`")
-                            })?
-                        };
-                        positions.push(position);
-                    }
-                    overrides = overrides.narrow(trait_key, positions);
-                }
-                Some(trait_key) => return Err(format!("unknown trait `{trait_key}`")),
-                None => return Err(format!("unknown field `{key}`")),
-            },
+            _ => return Err(format!("unknown field `{key}`")),
         }
     }
-    config.overrides = overrides;
     Ok(Request {
         command: command.ok_or("missing command")?,
         name,
@@ -120,42 +80,16 @@ fn request(bytes: &[u8]) -> Result<Request, String> {
     })
 }
 
-fn describe(m: &Miautar) -> String {
-    let [left, right] = m.iris();
-    format!(
-        "hue=#{:016x}\nfur={}\npattern={}\nhead={}\nears={}\neyes={}\niris={},{}\nnose={}\nmouth={}\nwhiskers={}\nblush={}",
-        m.hue().to_bits(),
-        m.fur(),
-        m.pattern(),
-        m.head(),
-        m.ears(),
-        m.eye_style(),
-        left,
-        right,
-        m.nose(),
-        m.mouth(),
-        m.whiskers(),
-        m.blush()
-    )
-}
-
 fn vocabulary() -> String {
-    let join = |names: Vec<&str>| names.join(",");
-    let mut out = format!(
-        "version={}\ngeneration={}\nstyle={}\nbackground={}\nexpression={}\n",
+    format!(
+        "version={}\ngeneration={}\nshape={}\nhue={}\nbackground={}\nexpression={}",
         env!("CARGO_PKG_VERSION"),
         miautar::GENERATION,
-        join(Style::ALL.iter().map(|s| s.name()).collect()),
-        join(Background::ALL.iter().map(|b| b.name()).collect()),
-        join(Expression::ALL.iter().map(|e| e.name()).collect()),
-    );
-    for key in TRAIT_KEYS {
-        let names = variant_names(key)
-            .map(|names| names.join(","))
-            .unwrap_or_default();
-        writeln!(out, "trait.{key}={names}").expect("write to String");
-    }
-    out
+        Shape::ALL.map(Shape::name).join(","),
+        Hue::ALL.map(Hue::name).join(","),
+        Background::ALL.map(Background::name).join(","),
+        Expression::ALL.map(Expression::name).join(","),
+    )
 }
 
 pub fn handle(bytes: &[u8]) -> Result<String, String> {
@@ -168,7 +102,8 @@ pub fn handle(bytes: &[u8]) -> Result<String, String> {
     match request.command.as_str() {
         "svg" => Ok(miautar.render(&request.options)),
         "dataUri" => Ok(miautar.data_uri(&request.options)),
-        "describe" => Ok(describe(&miautar)),
+        "rig" => Ok(miautar.rig(&request.options)),
+        "describe" => Ok(format!("shape={}\nhue={}", miautar.shape(), miautar.hue())),
         other => Err(format!("unknown command `{other}`")),
     }
 }

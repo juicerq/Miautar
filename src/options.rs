@@ -1,134 +1,94 @@
-use std::fmt;
-use std::str::FromStr;
-
 use crate::color::Color;
-use crate::expression::Expression;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Style {
-    #[default]
-    Glow,
-    Sticker,
-    Ink,
-    Clay,
-    Pixel,
-}
-
-impl Style {
-    pub const ALL: [Style; 5] = [
-        Style::Glow,
-        Style::Sticker,
-        Style::Ink,
-        Style::Clay,
-        Style::Pixel,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Style::Glow => "glow",
-            Style::Sticker => "sticker",
-            Style::Ink => "ink",
-            Style::Clay => "clay",
-            Style::Pixel => "pixel",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Background {
-    None,
-    #[default]
-    Square,
-    Rounded,
-    Circle,
-}
-
-impl Background {
-    pub const ALL: [Background; 4] = [
-        Background::None,
-        Background::Square,
-        Background::Rounded,
-        Background::Circle,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Background::None => "none",
-            Background::Square => "square",
-            Background::Rounded => "rounded",
-            Background::Circle => "circle",
-        }
-    }
-}
 
 macro_rules! named {
-    ($ty:ident, $err:ident, $what:literal) => {
-        impl fmt::Display for $ty {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    ($name:ident, $error:ident, $what:literal, { $($variant:ident = $label:literal),+ $(,)? }) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $($variant),+
+        }
+
+        impl $name {
+            pub const ALL: [$name; [$($label),+].len()] = [$($name::$variant),+];
+
+            pub fn name(self) -> &'static str {
+                match self {
+                    $($name::$variant => $label),+
+                }
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.write_str(self.name())
             }
         }
 
         #[derive(Debug, Clone, PartialEq, Eq)]
-        pub struct $err(pub String);
+        pub struct $error(pub String);
 
-        impl fmt::Display for $err {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                let names: Vec<_> = $ty::ALL.iter().map(|v| v.name()).collect();
+        impl std::fmt::Display for $error {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 write!(
                     f,
                     concat!("unknown ", $what, " `{}`, expected one of: {}"),
                     self.0,
-                    names.join(", ")
+                    [$($label),+].join(", ")
                 )
             }
         }
 
-        impl std::error::Error for $err {}
+        impl std::error::Error for $error {}
 
-        impl FromStr for $ty {
-            type Err = $err;
+        impl std::str::FromStr for $name {
+            type Err = $error;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                $ty::ALL
+                $name::ALL
                     .into_iter()
                     .find(|v| v.name().eq_ignore_ascii_case(s))
-                    .ok_or_else(|| $err(s.to_string()))
+                    .ok_or_else(|| $error(s.to_string()))
             }
         }
     };
 }
+pub(crate) use named;
 
-named!(Style, UnknownStyle, "style");
-named!(Background, UnknownBackground, "background");
+named!(Background, UnknownBackground, "background", {
+    None = "none",
+    Square = "square",
+    Rounded = "rounded",
+    Circle = "circle",
+});
+
+named!(Expression, UnknownExpression, "expression", {
+    Idle = "idle",
+    Thinking = "thinking",
+    Listening = "listening",
+    Happy = "happy",
+    Sad = "sad",
+});
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
     pub size: Option<u32>,
-    pub style: Style,
     pub background: Background,
     pub background_color: Option<Color>,
     pub expression: Expression,
     pub title: Option<String>,
     pub animate: bool,
-    pub contrast: bool,
     pub id_prefix: Option<String>,
-    pub rig: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             size: None,
-            style: Style::default(),
-            background: Background::default(),
+            background: Background::Square,
             background_color: None,
-            expression: Expression::default(),
+            expression: Expression::Idle,
             title: None,
             animate: false,
-            contrast: true,
             id_prefix: None,
-            rig: false,
         }
     }
 }
@@ -140,11 +100,6 @@ impl Options {
 
     pub fn size(mut self, size: u32) -> Self {
         self.size = Some(size);
-        self
-    }
-
-    pub fn style(mut self, style: Style) -> Self {
-        self.style = style;
         self
     }
 
@@ -173,18 +128,8 @@ impl Options {
         self
     }
 
-    pub fn contrast(mut self, contrast: bool) -> Self {
-        self.contrast = contrast;
-        self
-    }
-
     pub fn id_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.id_prefix = Some(prefix.into());
-        self
-    }
-
-    pub fn rig(mut self, rig: bool) -> Self {
-        self.rig = rig;
         self
     }
 }

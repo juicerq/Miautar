@@ -1,7 +1,7 @@
 {
   "name": "miautar",
-  "version": "0.2.1",
-  "description": "Deterministic cat avatars from any name: the Rust core compiled to WebAssembly, with a plain API and an Effect API.",
+  "version": "0.3.0",
+  "description": "Deterministic clay avatars from any name: the Rust core compiled to WebAssembly, with a plain API and an Effect API.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +31,7 @@
   "keywords": [
     "avatar",
     "identicon",
-    "cat",
+    "clay",
     "svg",
     "wasm",
     "effect"

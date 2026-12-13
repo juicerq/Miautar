@@ -40,31 +40,24 @@ const engine = await instantiate(bytes)
 const reply = engine.call([["command", "vocabulary"]])
 if (!reply.ok) throw new Error(reply.message)
 const entries = new Map(
-  reply.value
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const at = line.indexOf("=")
-      return [line.slice(0, at), line.slice(at + 1)] as const
-    }),
+  reply.value.split("\n").map((line) => {
+    const at = line.indexOf("=")
+    return [line.slice(0, at), line.slice(at + 1)] as const
+  }),
 )
 const list = (key: string) => {
   const value = entries.get(key)
   if (value === undefined) throw new Error(`vocabulary is missing ${key}`)
-  return value === "" ? [] : value.split(",")
+  return value.split(",")
 }
 const literal = (values: ReadonlyArray<string>) => `[${values.map((v) => JSON.stringify(v)).join(", ")}]`
-const traitKeys = [...entries.keys()].filter((key) => key.startsWith("trait.")).map((key) => key.slice(6))
-
 const vocabulary = [
   `export const version = ${JSON.stringify(entries.get("version"))}`,
   `export const generation = ${Number(entries.get("generation"))}`,
-  `export const styles = ${literal(list("style"))} as const`,
+  `export const shapes = ${literal(list("shape"))} as const`,
+  `export const hues = ${literal(list("hue"))} as const`,
   `export const backgrounds = ${literal(list("background"))} as const`,
   `export const expressions = ${literal(list("expression"))} as const`,
-  `export const traits = {`,
-  ...traitKeys.map((key) => `  ${JSON.stringify(key)}: ${literal(list(`trait.${key}`))},`),
-  `} as const`,
   "",
 ].join("\n")
 

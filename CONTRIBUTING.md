@@ -6,8 +6,7 @@
 src/                the Rust core
 bindings/wasm/      the WebAssembly bridge: a small C ABI, no wasm-bindgen
 packages/miautar/   the npm package: plain API, Effect API, live runtime, generated vocabulary
-vectors/gen2.json   reference renders both languages must reproduce
-tests/golden/       the frozen generation 2 corpus
+vectors/gen3.json   reference renders both languages must reproduce
 examples/           the gallery and the README assets
 ```
 
@@ -27,22 +26,26 @@ The npm build needs the `wasm32-unknown-unknown` Rust target and `wasm-opt` from
 
 A name must render the same bytes forever within a generation.
 
-- Traits are read from per-key hashes, so adding a trait key never moves the others. A new trait that draws something must default to drawing nothing, or it belongs to the next generation.
+- Shape, color, side, tilt and rhythm are read from per-key hashes, so adding a key never moves the others. The order of `Shape` and `Hue` and the keys in `src/miautar.rs` decide which name gets which face: changing any of them belongs to the next generation.
 - Trigonometry, powers and roots go through `src/math.rs`, which uses basic IEEE arithmetic only, so output never depends on a platform's math library.
 - The Rust crate normalizes names to NFC through its `nfc` feature. The WebAssembly build turns it off and lets JavaScript's `String.prototype.normalize` do the same work, which saves 125 KB.
 
-Change the golden and vector files only when a change is meant to redraw existing cats:
+Change the vector file only when a change is meant to redraw existing avatars:
 
 ```sh
-MIAUTAR_BLESS=1 cargo test --test golden --test vectors
+MIAUTAR_BLESS=1 cargo test --test vectors
 ```
+
+## Clay
+
+`src/shape.rs` draws each outline. `src/relief.rs` inflates it: it solves a height field over the outline on a 128 by 128 grid, lights it, and keeps one byte of tone per cell. That plane depends only on the shape, so it is solved once and kept. `src/hue.rs` turns tones into a 256 color palette, and `src/image.rs` writes both as an indexed PNG, where a color or the faded look of `sad` is only another palette. The SVG clips that small image with the vector outline, which keeps the edge sharp at any size.
+
+`src/stance.rs` says how the body stands in each expression and fits it inside the frame after the tilt. Static renders and live avatars read the same stances.
 
 ## Live avatars
 
-`Options::rig(true)` renders the cat at rest with every moving part tagged by `data-part`: the ears with their pivots, the skull, the face, each eye with its lids, the nose and a live mouth. Pixel rigs carry one sprite per pose instead. The rig must look like the static avatar at rest, which `tests/rig.rs` checks pixel by pixel.
-
-`packages/miautar/src/live/motion.ts` is the motion model: springs, moods, blinks, saccades and voice, with no DOM, so it is tested on its own. `view.ts` writes a pose into a rig, and `live.ts` mounts cats and drives them from one shared animation frame loop. `asset:live` renders the README animation from the same code with headless Chrome and ImageMagick.
+`Miautar::rig` returns the custom properties of one avatar on the first line and its layers after it. `packages/miautar/src/live/style.ts` holds the choreography: every loop animates only `transform` and `opacity` of whole `<svg>` or `<div>` layers, because the browser repaints on every frame when something inside an SVG moves. `live.ts` mounts the rig in a shadow root and changes one attribute per mood. `asset:live` renders the README animation from the same code with headless Chrome and ImageMagick.
 
 ## Tuning
 
-Judge ranges on many cats at once. The gallery example writes contact sheets of every style, expression and background, plus a crowd of names.
+Judge changes on many avatars at once. The gallery example writes contact sheets of every shape in every color and of every expression at three sizes in both themes, plus a crowd of names. Pass names after the directory to choose who appears.

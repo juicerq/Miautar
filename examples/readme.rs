@@ -1,10 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use miautar::{
-    Background, Config, Ears, Expression, EyeStyle, Fur, Miautar, Mouth, Nose, Options, Overrides,
-    Pattern, Style,
-};
+use miautar::{Background, Config, Expression, Hue, Miautar, Options, Shape};
 
 const LABEL: &str = "font-family=\"ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif\" font-size=\"13\" fill=\"#8b8799\" text-anchor=\"middle\"";
 
@@ -42,35 +39,6 @@ fn strip(cells: &[Cell], size: u32, gap: u32, columns: usize) -> String {
     out
 }
 
-fn grid(rows: &[(String, Vec<String>)], size: u32, gap: u32) -> String {
-    let gutter = 64;
-    let columns = rows.iter().map(|(_, cells)| cells.len()).max().unwrap_or(0) as u32;
-    let width = gutter + columns * size + (columns - 1) * gap;
-    let height = rows.len() as u32 * size + (rows.len() as u32 - 1) * gap;
-    let mut out = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">"
-    );
-    for (r, (label, cells)) in rows.iter().enumerate() {
-        let y = r as u32 * (size + gap);
-        out.push_str(&format!(
-            "<text x=\"{}\" y=\"{}\" {}>{label}</text>",
-            gutter - 16,
-            y + size / 2 + 5,
-            LABEL.replace("middle", "end")
-        ));
-        for (c, svg) in cells.iter().enumerate() {
-            let x = gutter + c as u32 * (size + gap);
-            out.push_str(&svg.replacen(
-                "<svg ",
-                &format!("<svg x=\"{x}\" y=\"{y}\" width=\"{size}\" height=\"{size}\" "),
-                1,
-            ));
-        }
-    }
-    out.push_str("</svg>\n");
-    out
-}
-
 fn preview(path: &Path, svg: &str) {
     let tree = resvg::usvg::Tree::from_str(
         svg,
@@ -97,69 +65,37 @@ fn main() {
         Miautar::new(name).render(&options.background(Background::Rounded))
     };
 
-    let banner_names = ["ada", "bento", "mochi", "nina", "pixel", "toby", "luna"];
-    let banner_moods = [
-        Expression::Idle,
-        Expression::Happy,
-        Expression::Wink,
-        Expression::Idle,
-        Expression::Love,
-        Expression::Blep,
-        Expression::Idle,
-    ];
-    let banner: Vec<Cell> = banner_names
+    let plain = |svg| Cell { svg, label: None };
+
+    let banner: Vec<Cell> = ["ada", "bento", "mochi", "otto", "luna", "kiwi", "juno"]
         .iter()
-        .zip(banner_moods)
-        .map(|(name, mood)| Cell {
-            svg: rounded(name, Options::new().expression(mood)),
-            label: None,
-        })
+        .map(|name| plain(rounded(name, Options::new())))
         .collect();
 
-    let style_names = ["ada", "mochi", "nina", "bento", "luna", "toby", "pixel"];
-    let styles: Vec<(String, Vec<String>)> = Style::ALL
+    let shapes: Vec<Cell> = Shape::ALL
         .iter()
-        .map(|style| {
-            (
-                style.name().to_string(),
-                style_names
-                    .iter()
-                    .map(|name| rounded(name, Options::new().style(*style)))
-                    .collect(),
-            )
+        .zip(Hue::ALL.iter().cycle())
+        .map(|(shape, hue)| Cell {
+            svg: Miautar::with_config("luna", &Config::new().shape(*shape).hue(*hue))
+                .render(&Options::new().background(Background::Rounded)),
+            label: Some(shape.name().to_string()),
         })
         .collect();
 
     let expressions: Vec<Cell> = Expression::ALL
         .iter()
         .map(|e| Cell {
-            svg: rounded("nina", Options::new().expression(*e)),
+            svg: rounded("luna", Options::new().expression(*e)),
             label: Some(e.name().to_string()),
         })
         .collect();
 
-    let reference = Config::new().hue(292.0).overrides(
-        Overrides::new()
-            .set(Fur::Midnight)
-            .set(Pattern::Solid)
-            .set(Ears::Pointy)
-            .set(EyeStyle::Oval)
-            .set(Nose::Triangle)
-            .set(Mouth::None)
-            .flag("whiskers", false)
-            .flag("blush", false)
-            .pin("eye.lean", 0.8),
-    );
-    let icon = Miautar::with_config("miautar", &reference).render(
-        &Options::new()
-            .background(Background::Rounded)
-            .title("Miautar"),
-    );
+    let icon = rounded("miautar", Options::new().title("Miautar"));
 
     for (file, svg) in [
         ("banner.svg", strip(&banner, 96, 14, banner.len())),
-        ("styles.svg", grid(&styles, 64, 10)),
-        ("expressions.svg", strip(&expressions, 88, 14, 6)),
+        ("shapes.svg", strip(&shapes, 88, 14, 6)),
+        ("expressions.svg", strip(&expressions, 88, 14, 5)),
         ("icon.svg", format!("{icon}\n")),
     ] {
         fs::write(assets.join(file), &svg).expect("write asset");

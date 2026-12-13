@@ -4,55 +4,47 @@ import {
   type Identity,
   MiautarError,
   type Options,
-  type TraitOverrides,
   type Traits,
   backgrounds,
   dataUri as plainDataUri,
   expressions,
-  styles,
+  hues,
+  shapes,
   svg as plainSvg,
-  traitKeys,
   traits as plainTraits,
 } from "./index.js"
 import { type Live, type LiveOptions, live as mount } from "./live.js"
 
 export type { Live, LiveOptions, Mood } from "./live.js"
 
-export type { Identity, Options, TraitKey, TraitOverrides, Traits } from "./index.js"
-export { backgrounds, expressions, generation, styles, traitKeys, traitNames, version } from "./index.js"
+export type { Identity, Options, Traits } from "./index.js"
+export { backgrounds, expressions, generation, hues, shapes, version } from "./index.js"
 
 export class RenderError extends Schema.TaggedError<RenderError>()("RenderError", {
   name: Schema.String,
   message: Schema.String,
 }) {}
 
-export const Style = Schema.Literals(styles)
+export const Shape = Schema.Literals(shapes)
+export const Hue = Schema.Literals(hues)
 export const Background = Schema.Literals(backgrounds)
 export const Expression = Schema.Literals(expressions)
-export type Style = typeof Style.Type
+export type Shape = typeof Shape.Type
+export type Hue = typeof Hue.Type
 export type Background = typeof Background.Type
 export type Expression = typeof Expression.Type
 
-const TraitInput = Schema.Union([Schema.Finite, Schema.String, Schema.Boolean])
-
-export const TraitOverridesSchema = Schema.Struct(
-  Object.fromEntries(traitKeys.map((key) => [key, Schema.optionalKey(Schema.Union([TraitInput, Schema.Array(TraitInput)]))])),
-) as unknown as Schema.Decoder<TraitOverrides>
-
 export const OptionsSchema = Schema.Struct({
-  style: Schema.optionalKey(Style),
+  shape: Schema.optionalKey(Shape),
+  hue: Schema.optionalKey(Hue),
   background: Schema.optionalKey(Background),
   backgroundColor: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/))),
   expression: Schema.optionalKey(Expression),
   size: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }))),
   title: Schema.optionalKey(Schema.String),
   animate: Schema.optionalKey(Schema.Boolean),
-  contrast: Schema.optionalKey(Schema.Boolean),
   idPrefix: Schema.optionalKey(Schema.String),
   normalize: Schema.optionalKey(Schema.Boolean),
-  mixed: Schema.optionalKey(Schema.Boolean),
-  hue: Schema.optionalKey(Schema.Finite),
-  traits: Schema.optionalKey(TraitOverridesSchema),
 })
 
 export const decodeOptions = (input: unknown): Effect.Effect<Options, RenderError> =>
@@ -80,5 +72,5 @@ export const live = (target: Element, name: string, options?: LiveOptions): Effe
       try: () => mount(target, name, options),
       catch: (cause) => new RenderError({ name, message: cause instanceof MiautarError ? cause.message : String(cause) }),
     }),
-    (cat) => Effect.sync(() => cat.destroy()),
+    (avatar) => Effect.sync(() => avatar.destroy()),
   )

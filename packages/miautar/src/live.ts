@@ -1,349 +1,201 @@
-import { MiautarError, type Options, run } from "./core.js"
-import { type Look, type Mood, Motion, moods, type Pose, type Voice } from "./live/motion.js"
-import { type View, view } from "./live/view.js"
+import { type Expression, type Options, expressions, run } from "./core.js"
+import { style } from "./live/style.js"
 
-export { moods, type Mood }
+export const moods = expressions
+export type Mood = Expression
 
-export interface LiveOptions extends Omit<Options, "expression" | "animate"> {
+export interface LiveOptions extends Omit<Options, "expression" | "animate" | "idPrefix"> {
   readonly mood?: Mood
   readonly follow?: boolean
   readonly boop?: boolean
-  readonly ambientFps?: number
 }
 
-export type VoiceSource = HTMLMediaElement | MediaStream | AudioNode
-
 export interface Live {
-  readonly svg: SVGSVGElement
+  readonly element: HTMLElement
   readonly mood: Mood
   readonly set: (mood: Mood) => void
   readonly boop: () => void
   readonly look: (x: number, y: number) => void
   readonly release: () => void
-  readonly speak: (level: number, tone?: number) => void
-  readonly voice: (source: VoiceSource) => () => void
   readonly destroy: () => void
 }
 
-interface Listener {
-  readonly analyser: AnalyserNode
-  readonly samples: Float32Array<ArrayBuffer>
-  readonly spectrum: Uint8Array<ArrayBuffer>
-  readonly rate: number
+interface Follower {
+  readonly element: HTMLElement
+  readonly look: (x: number, y: number) => void
+  readonly rest: () => void
 }
 
-interface Instance {
-  readonly svg: SVGSVGElement
-  readonly motion: Motion
-  readonly view: View
-  readonly follow: boolean
-  readonly gap: number
-  visible: boolean
-  until: number
-  engaged: number
-  held: Pose | null
-  rect: DOMRect | null
-  manual: { x: number; y: number } | null
-  spoken: { level: number; tone: number; at: number } | null
-  listener: Listener | null
-}
+const SMILE = 1600
+const ATTENTION = 1400
 
-const TRACK = 1400
-const SETTLE = 2500
-const TAIL = 1500
-
-const active = new Set<Instance>()
-const pointer = { x: 0, y: 0, at: -Infinity }
-let frame = 0
-let last = 0
-let stale = true
-let attached = false
-let media: MediaQueryList | null = null
-
-const reducing = () => media?.matches ?? false
-
-const needs = (instance: Instance, now: number) => {
-  if (!instance.visible) return false
-  if (!reducing() || instance.listener || now < instance.until) return true
-  return instance.follow && now - pointer.at < TRACK + SETTLE
-}
-
-const interactive = (instance: Instance, now: number) =>
-  instance.listener !== null ||
-  instance.manual !== null ||
-  now < instance.engaged ||
-  (instance.follow && now - pointer.at < TRACK + TAIL)
-
-const pending = (now: number) => {
-  for (const instance of active) if (needs(instance, now)) return true
-  return false
-}
-
-const wake = () => {
-  if (frame || !attached) return
-  const now = performance.now()
-  if (!pending(now)) return
-  last = now
-  frame = requestAnimationFrame(loop)
-}
-
-const engage = (instance: Instance) => {
-  instance.engaged = performance.now() + TAIL
-  touch(instance)
-}
-
-const touch = (instance: Instance) => {
-  instance.until = performance.now() + SETTLE
-  wake()
-}
-
-const markStale = () => {
-  stale = true
-}
+const followers = new Set<Follower>()
+let attention: ReturnType<typeof setTimeout> | undefined
 
 const onPointer = (event: PointerEvent) => {
-  pointer.x = event.clientX
-  pointer.y = event.clientY
-  pointer.at = performance.now()
-  wake()
-}
-
-const onReduced = () => {
-  const reduced = reducing()
-  for (const instance of active) {
-    instance.motion.reduce(reduced)
-    instance.until = performance.now() + SETTLE
+  const seen = [...followers].map((follower) => [follower, follower.element.getBoundingClientRect()] as const)
+  for (const [follower, box] of seen) {
+    const x = event.clientX - (box.left + box.width / 2)
+    const y = event.clientY - (box.top + box.height / 2)
+    const distance = Math.max(Math.hypot(x, y), box.width * 1.2)
+    follower.look(x / distance, y / distance)
   }
-  wake()
+  clearTimeout(attention)
+  attention = setTimeout(() => {
+    for (const follower of followers) follower.rest()
+  }, ATTENTION)
 }
 
-const attach = () => {
-  if (attached) return
-  attached = true
-  media ??= typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
-  media?.addEventListener("change", onReduced)
-  addEventListener("pointermove", onPointer, { passive: true })
-  addEventListener("scroll", markStale, { passive: true, capture: true })
-  addEventListener("resize", markStale, { passive: true })
+const follow = (follower: Follower) => {
+  if (followers.size === 0) addEventListener("pointermove", onPointer, { passive: true })
+  followers.add(follower)
 }
 
-const detach = () => {
-  if (!attached) return
-  attached = false
-  cancelAnimationFrame(frame)
-  frame = 0
-  media?.removeEventListener("change", onReduced)
+const unfollow = (follower: Follower) => {
+  followers.delete(follower)
+  if (followers.size > 0) return
   removeEventListener("pointermove", onPointer)
-  removeEventListener("scroll", markStale, { capture: true })
-  removeEventListener("resize", markStale)
+  clearTimeout(attention)
 }
 
-const hear = (listener: Listener): Voice => {
-  const { analyser, samples, spectrum, rate } = listener
-  analyser.getFloatTimeDomainData(samples)
-  analyser.getByteFrequencyData(spectrum)
-  let energy = 0
-  for (const sample of samples) energy += sample * sample
-  const rms = Math.sqrt(energy / samples.length)
-  const binHz = rate / 2 / spectrum.length
-  let weighted = 0
-  let total = 0
-  for (let i = 1; i < spectrum.length && i * binHz < 4000; i++) {
-    const v = spectrum[i] ?? 0
-    weighted += v * i * binHz
-    total += v
+let shared: CSSStyleSheet | undefined
+
+const sheet = () => {
+  if (!shared) {
+    shared = new CSSStyleSheet()
+    shared.replaceSync(style)
   }
-  const centroid = total > 0 ? weighted / total : 0
-  return {
-    level: Math.max(0, Math.min(1, (rms - 0.015) * 7)),
-    tone: Math.max(0, Math.min(1, (centroid - 500) / 1800)),
-  }
+  return shared
 }
 
-const clocks = new Map<number, { at: number; stamp: number; due: boolean }>()
-
-const due = (gap: number, now: number) => {
-  let clock = clocks.get(gap)
-  if (!clock) {
-    clock = { at: -Infinity, stamp: -1, due: false }
-    clocks.set(gap, clock)
-  }
-  if (clock.stamp !== now) {
-    clock.stamp = now
-    clock.due = now - clock.at >= gap * 0.9
-    if (clock.due) clock.at = now
-  }
-  return clock.due
-}
-
-const flush = (instance: Instance, pose: Pose) => {
-  instance.held = null
-  instance.view.apply(pose)
-}
-
-function loop(now: number) {
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
-  last = now
-  const tracking = now - pointer.at < 1400
-  for (const instance of active) {
-    if (!needs(instance, now)) {
-      if (instance.held && instance.visible && (instance.gap === 0 || due(instance.gap, now))) flush(instance, instance.held)
-      continue
-    }
-    let look: Look | null = null
-    if (instance.manual) {
-      look = { x: instance.manual.x, y: instance.manual.y, near: false }
-    } else if (instance.follow && tracking) {
-      if (stale || !instance.rect) instance.rect = instance.svg.getBoundingClientRect()
-      const r = instance.rect
-      const dx = pointer.x - (r.left + r.width / 2)
-      const dy = pointer.y - (r.top + r.height / 2)
-      const distance = Math.hypot(dx, dy) || 1
-      const reach = Math.min(1, distance / (r.width * 1.2))
-      look = {
-        x: (dx / distance) * reach,
-        y: (dy / distance) * reach,
-        near: Math.abs(dx) < r.width / 2 && Math.abs(dy) < r.height / 2,
-      }
-    }
-    let voice: Voice | null = null
-    if (instance.listener) voice = hear(instance.listener)
-    else if (instance.spoken && now - instance.spoken.at < 250) voice = instance.spoken
-    const pose = instance.motion.tick(dt, look, voice)
-    if (instance.gap > 0 && !interactive(instance, now) && !due(instance.gap, now)) {
-      instance.held = pose
-      continue
-    }
-    flush(instance, pose)
-  }
-  if (!pending(now)) {
-    for (const instance of active) if (instance.held && instance.visible) flush(instance, instance.held)
-  }
-  if (tracking) stale = false
-  frame = pending(now) ? requestAnimationFrame(loop) : 0
-}
-
-const sources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 export const live = (target: Element, name: string, options: LiveOptions = {}): Live => {
-  const { mood, follow, boop, ambientFps, ...render } = options
-  target.innerHTML = run("svg", name, render, [["rig", "true"]])
-  const svg = target.querySelector("svg")
-  if (!svg) throw new MiautarError("the core returned no svg")
-  attach()
-  const motion = new Motion(Math.random, reducing())
-  if (mood) motion.set(mood)
-  const instance: Instance = {
-    svg,
-    motion,
-    view: view(svg),
-    follow: follow ?? true,
-    gap: ambientFps === undefined ? 1000 / 30 : ambientFps > 0 && Number.isFinite(ambientFps) ? 1000 / ambientFps : 0,
-    visible: true,
-    until: 0,
-    engaged: 0,
-    held: null,
-    rect: null,
-    manual: null,
-    spoken: null,
-    listener: null,
-  }
-  const observer =
-    typeof IntersectionObserver === "function"
-      ? new IntersectionObserver((entries) => {
-          for (const entry of entries) instance.visible = entry.isIntersecting
-          instance.rect = null
-          if (instance.visible) touch(instance)
-        })
-      : null
-  observer?.observe(svg)
-  const onClick = () => {
-    motion.boop()
-    engage(instance)
-  }
-  if (boop ?? true) {
-    svg.addEventListener("click", onClick)
-    svg.style.cursor = "pointer"
-  }
-  let unlisten: (() => void) | null = null
-  active.add(instance)
-  touch(instance)
+  const { mood: first = "idle", follow: follows = true, boop: reacts = true, ...render } = options
+  const rig = run("rig", name, render)
+  const end = rig.indexOf("\n")
 
-  const voice = (source: VoiceSource) => {
-    unlisten?.()
-    let context: BaseAudioContext
-    let node: AudioNode
-    let owned: AudioContext | null = null
-    if (source instanceof AudioNode) {
-      context = source.context
-      node = source
-    } else if (source instanceof MediaStream) {
-      owned = new AudioContext()
-      context = owned
-      node = owned.createMediaStreamSource(source)
-    } else {
-      let element = sources.get(source)
-      if (!element) {
-        const shared = new AudioContext()
-        element = shared.createMediaElementSource(source)
-        element.connect(shared.destination)
-        sources.set(source, element)
-      }
-      context = element.context
-      node = element
-    }
-    if (context instanceof AudioContext && context.state === "suspended") void context.resume()
-    const analyser = context.createAnalyser()
-    analyser.fftSize = 1024
-    analyser.smoothingTimeConstant = 0.5
-    node.connect(analyser)
-    instance.listener = {
-      analyser,
-      samples: new Float32Array(analyser.fftSize),
-      spectrum: new Uint8Array(analyser.frequencyBinCount),
-      rate: context.sampleRate,
-    }
-    const release = () => {
-      node.disconnect(analyser)
-      instance.listener = null
-      void owned?.close()
-      unlisten = null
-      engage(instance)
-    }
-    unlisten = release
-    engage(instance)
-    return release
+  const element = document.createElement("div")
+  element.style.cssText = rig.slice(0, end)
+  if (options.size !== undefined) element.style.width = `${options.size}px`
+  if (options.title === undefined) {
+    element.ariaHidden = "true"
+  } else {
+    element.role = "img"
+    element.ariaLabel = options.title
   }
+  element.dataset.mood = first
+
+  const root = element.attachShadow({ mode: "open" })
+  root.adoptedStyleSheets = [sheet()]
+  root.innerHTML = rig.slice(end + 1)
+  const part = (name: string) => root.querySelector(`.${name}`) as HTMLElement
+  const body = part("hop")
+  const gaze = part("gaze")
+  const loops = [part("lift"), part("face")]
+
+  let mood = first
+  let smile: ReturnType<typeof setTimeout> | undefined
+  let held = false
+
+  const blend = (change: () => void) => {
+    if (still()) return change()
+    const pose = (node: HTMLElement) => new DOMMatrix(getComputedStyle(node).transform)
+    const from = loops.map(pose)
+    change()
+    loops.forEach((node, index) => {
+      const gap = from[index]?.multiply(pose(node).inverse())
+      node.parentElement?.animate([{ transform: String(gap) }, { transform: "none" }], {
+        duration: 320,
+        easing: "ease-out",
+        composite: "add",
+      })
+    })
+  }
+
+  const hop = () => {
+    if (still()) return
+    body.animate(
+      [
+        { transform: "none" },
+        { transform: "scale(1.05, 0.92)", offset: 0.22 },
+        { transform: "translateY(-5%) scale(0.98, 1)", offset: 0.52 },
+        { transform: "scale(1.03, 0.97)", offset: 0.8 },
+        { transform: "none" },
+      ],
+      { duration: 700, easing: "cubic-bezier(0.3, 0, 0.3, 1)", composite: "add" },
+    )
+  }
+
+  const show = (next: Mood) => {
+    if (element.dataset.mood === next) return
+    blend(() => {
+      element.dataset.mood = next
+    })
+    if (next === "happy") hop()
+  }
+
+  const look = (x: number, y: number) => {
+    if (!("gazing" in element.dataset)) {
+      blend(() => {
+        element.dataset.gazing = ""
+      })
+    }
+    gaze.style.transform = `translate(${(x * 7).toFixed(1)}%, ${(y * 5).toFixed(1)}%)`
+  }
+
+  const rest = () => {
+    if (!("gazing" in element.dataset)) return
+    blend(() => {
+      delete element.dataset.gazing
+    })
+    gaze.style.transform = ""
+  }
+
+  const follower: Follower = {
+    element,
+    look: (x, y) => {
+      if (!held) look(x, y)
+    },
+    rest: () => {
+      if (!held) rest()
+    },
+  }
+  if (follows) follow(follower)
+  if (reacts) {
+    element.addEventListener("click", hop)
+    element.style.cursor = "pointer"
+  }
+
+  target.replaceChildren(element)
 
   return {
-    svg,
+    element,
     get mood() {
-      return motion.mood
+      return mood
     },
     set: (next) => {
-      motion.set(next)
-      touch(instance)
+      if (next === mood) return
+      const finished = mood === "thinking" && next === "idle"
+      mood = next
+      clearTimeout(smile)
+      show(finished ? "happy" : next)
+      if (finished) smile = setTimeout(() => show("idle"), SMILE)
     },
-    boop: onClick,
+    boop: hop,
     look: (x, y) => {
-      instance.manual = { x, y }
-      engage(instance)
+      held = true
+      look(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)))
     },
     release: () => {
-      instance.manual = null
-      engage(instance)
+      held = false
+      rest()
     },
-    speak: (level, tone = 0.5) => {
-      instance.spoken = { level, tone, at: performance.now() }
-      engage(instance)
-    },
-    voice,
     destroy: () => {
-      unlisten?.()
-      observer?.disconnect()
-      svg.removeEventListener("click", onClick)
-      active.delete(instance)
-      if (active.size === 0) detach()
+      clearTimeout(smile)
+      unfollow(follower)
+      element.removeEventListener("click", hop)
+      element.dataset.still = ""
     },
   }
 }

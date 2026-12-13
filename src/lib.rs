@@ -1,32 +1,29 @@
 mod color;
-mod expression;
-mod figure;
+mod eyes;
 mod geometry;
 mod hash;
+mod hue;
+mod image;
 mod math;
 mod miautar;
 mod options;
-mod palette;
-mod pixel;
 #[cfg(feature = "png")]
 mod png;
+mod relief;
 mod render;
-mod silhouette;
-mod traits;
+mod shape;
+mod stance;
 
 pub use color::{Color, ParseColorError};
-pub use expression::{Expression, UnknownExpression};
 pub use hash::normalize_name;
+pub use hue::{Hue, UnknownHue};
 pub use miautar::{Config, Miautar};
-pub use options::{Background, Options, Style, UnknownBackground, UnknownStyle};
+pub use options::{Background, Expression, Options, UnknownBackground, UnknownExpression};
 #[cfg(feature = "png")]
 pub use png::PngError;
-pub use traits::{
-    Ears, EyeStyle, Fur, Head, IrisColor, Mouth, Nose, Overrides, Pattern, TRAIT_KEYS, Trait,
-    UnknownVariant, named_position, variant_names,
-};
+pub use shape::{Shape, UnknownShape};
 
-pub const GENERATION: u32 = 2;
+pub const GENERATION: u32 = 3;
 
 pub fn svg(name: &str) -> String {
     Miautar::new(name).svg()

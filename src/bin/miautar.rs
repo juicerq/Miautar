@@ -3,13 +3,11 @@ use std::fs;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::str::FromStr;
 
-use miautar::{
-    Background, Color, Config, Expression, Miautar, Options, Overrides, Style, TRAIT_KEYS,
-    normalize_name,
-};
+use miautar::{Config, Hue, Miautar, Options, Shape, normalize_name};
 
-const HELP: &str = "miautar: deterministic cat avatars from any name
+const HELP: &str = "miautar: deterministic clay avatars from any name
 
 USAGE:
     miautar <name> [options]
@@ -23,24 +21,18 @@ OUTPUT:
         --stdin                 Read one name per line from stdin
 
 LOOK:
-        --style <name>          glow, sticker, ink, clay, pixel (default: glow)
         --background <name>     none, square, rounded, circle (default: square)
         --background-color <#hex>
-        --expression <name>     idle, happy, sad, angry, surprised, wink, sleepy,
-                                love, smug, shy, blep, dizzy (default: idle)
-        --hue <degrees>         Lock the hue; the name drives everything else
-        --trait <key=value>     Pin or narrow a trait, repeatable:
-                                --trait fur=ginger,snow --trait eye.size=0.9
+        --expression <name>     idle, thinking, listening, happy, sad (default: idle)
+        --shape <name>          Lock the shape, see --traits
+        --hue <name>            Lock the color, see --traits
         --title <text>          Accessible name embedded in the SVG
         --animate               Embed a CSS blink (SVG only)
-        --rig                   Tag the moving parts for live animation (SVG only)
-        --mixed                 Mix every fur, pattern, eye and mouth instead of the signature cat
         --no-normalize          Hash the name as given (case and spaces kept)
-        --no-contrast           Skip the contrast floors
 
 INFO:
-        --describe              Print the resolved traits instead of an image
-        --traits                List trait keys and their named values
+        --describe              Print the shape and color instead of an image
+        --traits                List every shape and color
     -h, --help                  Show this help
     -V, --version               Show the version
 ";
@@ -74,6 +66,10 @@ fn value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, 
     args.next().ok_or_else(|| format!("{flag} needs a value"))
 }
 
+fn parsed<T: FromStr<Err: ToString>>(raw: &str) -> Result<T, String> {
+    raw.parse().map_err(|e: T::Err| e.to_string())
+}
+
 fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Cli>, String> {
     let mut cli = Cli {
         name: None,
@@ -86,7 +82,6 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Cli>, String> 
         options: Options::new(),
         config: Config::new(),
     };
-    let mut overrides = Overrides::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let (flag, inline) = match arg.split_once('=') {
@@ -113,14 +108,11 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Cli>, String> 
                 return Ok(None);
             }
             "--traits" => {
-                let listing: String = TRAIT_KEYS
-                    .iter()
-                    .map(|key| match miautar::variant_names(key) {
-                        Some(names) => format!("{key:<14} {}\n", names.join(", ")),
-                        None => format!("{key:<14} 0..1\n"),
-                    })
-                    .collect();
-                say(&listing);
+                say(&format!(
+                    "shape {}\nhue   {}\n",
+                    Shape::ALL.map(Shape::name).join(", "),
+                    Hue::ALL.map(Hue::name).join(", ")
+                ));
                 return Ok(None);
             }
             "-o" | "--output" => cli.output = Some(take(&flag)?.into()),
@@ -141,49 +133,14 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Cli>, String> 
             "-d" | "--dir" => cli.dir = Some(take(&flag)?.into()),
             "--stdin" => cli.stdin = true,
             "--describe" => cli.describe = true,
-            "--style" => {
-                cli.options.style = take(&flag)?.parse::<Style>().map_err(|e| e.to_string())?
-            }
-            "--background" => {
-                cli.options.background = take(&flag)?
-                    .parse::<Background>()
-                    .map_err(|e| e.to_string())?
-            }
-            "--background-color" => {
-                cli.options.background_color =
-                    Some(take(&flag)?.parse::<Color>().map_err(|e| e.to_string())?)
-            }
-            "--expression" => {
-                cli.options.expression = take(&flag)?
-                    .parse::<Expression>()
-                    .map_err(|e| e.to_string())?
-            }
-            "--hue" => {
-                let raw = take(&flag)?;
-                let hue: f64 = raw
-                    .parse()
-                    .map_err(|_| format!("--hue expects degrees, got `{raw}`"))?;
-                if !hue.is_finite() {
-                    return Err(format!("--hue expects degrees, got `{raw}`"));
-                }
-                cli.config.hue = Some(hue);
-            }
-            "--trait" => {
-                let raw = take(&flag)?;
-                let (key, values) = raw
-                    .split_once('=')
-                    .ok_or_else(|| format!("--trait expects key=value, got `{raw}`"))?;
-                if !TRAIT_KEYS.contains(&key) {
-                    return Err(format!("unknown trait `{key}`, run --traits to list them"));
-                }
-                overrides = overrides.parse(key, values)?;
-            }
+            "--background" => cli.options.background = parsed(&take(&flag)?)?,
+            "--background-color" => cli.options.background_color = Some(parsed(&take(&flag)?)?),
+            "--expression" => cli.options.expression = parsed(&take(&flag)?)?,
+            "--shape" => cli.config.shape = Some(parsed(&take(&flag)?)?),
+            "--hue" => cli.config.hue = Some(parsed(&take(&flag)?)?),
             "--title" => cli.options.title = Some(take(&flag)?),
             "--animate" => cli.options.animate = true,
-            "--rig" => cli.options.rig = true,
             "--no-normalize" => cli.config.normalize = false,
-            "--mixed" => cli.config.mixed = true,
-            "--no-contrast" => cli.options.contrast = false,
             _ if arg.starts_with('-') && arg.len() > 1 => {
                 return Err(format!("unknown option `{arg}`, see --help"));
             }
@@ -191,7 +148,6 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Cli>, String> 
             _ => return Err(format!("unexpected argument `{arg}`")),
         }
     }
-    cli.config.overrides = overrides;
     Ok(Some(cli))
 }
 
@@ -231,26 +187,7 @@ fn encode(miautar: &Miautar, cli: &Cli, format: Format) -> Result<Vec<u8>, Strin
 }
 
 fn describe(name: &str, miautar: &Miautar) -> String {
-    let [left, right] = miautar.iris();
-    format!(
-        "{name}\thue={:.1} fur={} pattern={} head={} ears={} eyes={} iris={}{} nose={} mouth={} whiskers={} blush={}",
-        miautar.hue(),
-        miautar.fur(),
-        miautar.pattern(),
-        miautar.head(),
-        miautar.ears(),
-        miautar.eye_style(),
-        left,
-        if left == right {
-            String::new()
-        } else {
-            format!("/{right}")
-        },
-        miautar.nose(),
-        miautar.mouth(),
-        if miautar.whiskers() { "yes" } else { "no" },
-        if miautar.blush() { "yes" } else { "no" },
-    )
+    format!("{name}\tshape={} hue={}", miautar.shape(), miautar.hue())
 }
 
 fn file_stem(name: &str, normalize: bool) -> String {

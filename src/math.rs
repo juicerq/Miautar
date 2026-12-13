@@ -1,5 +1,5 @@
 pub(crate) const PI: f64 = std::f64::consts::PI;
-const TAU: f64 = 2.0 * PI;
+pub(crate) const TAU: f64 = 2.0 * PI;
 const HALF_PI: f64 = PI / 2.0;
 const QUARTER_PI: f64 = PI / 4.0;
 const TAN_EIGHTH_PI: f64 = 0.414_213_562_373_095_03;
@@ -9,17 +9,13 @@ pub(crate) fn round(x: f64) -> f64 {
     x.round()
 }
 
-pub(crate) fn rem_euclid(x: f64, m: f64) -> f64 {
+fn rem_euclid(x: f64, m: f64) -> f64 {
     let r = x % m;
     if r < 0.0 { r + m } else { r }
 }
 
 pub(crate) fn to_radians(degrees: f64) -> f64 {
     degrees * (PI / 180.0)
-}
-
-pub(crate) fn to_degrees(radians: f64) -> f64 {
-    radians * (180.0 / PI)
 }
 
 pub(crate) fn hypot(x: f64, y: f64) -> f64 {
@@ -104,7 +100,7 @@ pub(crate) fn atan2(y: f64, x: f64) -> f64 {
     }
 }
 
-fn ln(x: f64) -> f64 {
+pub(crate) fn ln(x: f64) -> f64 {
     let mut m = x;
     let mut exponent = 0.0;
     while m >= 2.0 {
@@ -126,7 +122,7 @@ fn ln(x: f64) -> f64 {
     2.0 * sum + exponent * LN2
 }
 
-fn exp(x: f64) -> f64 {
+pub(crate) fn exp(x: f64) -> f64 {
     let k = round(x / LN2);
     let r = x - k * LN2;
     let mut term = 1.0;
@@ -149,16 +145,6 @@ fn exp(x: f64) -> f64 {
 
 pub(crate) fn pow(x: f64, y: f64) -> f64 {
     if x <= 0.0 { 0.0 } else { exp(y * ln(x)) }
-}
-
-pub(crate) fn cbrt(x: f64) -> f64 {
-    if x == 0.0 {
-        return 0.0;
-    }
-    let sign = if x < 0.0 { -1.0 } else { 1.0 };
-    let a = x * sign;
-    let y = pow(a, 1.0 / 3.0);
-    sign * (y - (y * y * y - a) / (3.0 * y * y))
 }
 
 #[cfg(test)]
@@ -197,7 +183,6 @@ mod tests {
                 (pow(v, 2.4) - v.powf(2.4)).abs() < 1e-11 * v.powf(2.4).max(1.0),
                 "{v}"
             );
-            assert!((cbrt(v) - v.cbrt()).abs() < 1e-13 * v.max(1.0), "{v}");
             v *= 1.37;
         }
     }

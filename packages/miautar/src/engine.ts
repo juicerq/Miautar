@@ -59,15 +59,3 @@ export const instantiate = (bytes: Uint8Array): Engine => {
     },
   }
 }
-
-export const encodeNumber = (value: number): string => {
-  const view = new DataView(new ArrayBuffer(8))
-  view.setFloat64(0, value)
-  return `#${view.getBigUint64(0).toString(16).padStart(16, "0")}`
-}
-
-export const decodeNumber = (text: string): number => {
-  const view = new DataView(new ArrayBuffer(8))
-  view.setBigUint64(0, BigInt(`0x${text.replace(/^#/, "")}`))
-  return view.getFloat64(0)
-}

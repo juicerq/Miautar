@@ -1,24 +1,21 @@
 use crate::hash::{Seed, normalize_name};
+use crate::hue::Hue;
 use crate::options::Options;
-use crate::traits::{
-    Ears, EyeStyle, Fur, Head, IrisColor, Mouth, Nose, Overrides, Pattern, Reader,
-};
+use crate::shape::Shape;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Config {
     pub normalize: bool,
-    pub mixed: bool,
-    pub hue: Option<f64>,
-    pub overrides: Overrides,
+    pub shape: Option<Shape>,
+    pub hue: Option<Hue>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
             normalize: true,
-            mixed: false,
+            shape: None,
             hue: None,
-            overrides: Overrides::new(),
         }
     }
 }
@@ -33,58 +30,34 @@ impl Config {
         self
     }
 
-    pub fn mixed(mut self, mixed: bool) -> Self {
-        self.mixed = mixed;
+    pub fn shape(mut self, shape: Shape) -> Self {
+        self.shape = Some(shape);
         self
     }
 
-    pub fn hue(mut self, degrees: f64) -> Self {
-        self.hue = Some(degrees);
-        self
-    }
-
-    pub fn overrides(mut self, overrides: Overrides) -> Self {
-        self.overrides = overrides;
+    pub fn hue(mut self, hue: Hue) -> Self {
+        self.hue = Some(hue);
         self
     }
 }
 
-fn signature() -> Overrides {
-    Overrides::new()
-        .set(Fur::Midnight)
-        .set(Pattern::Solid)
-        .set(EyeStyle::Oval)
-        .set(Mouth::None)
-        .flag("whiskers", false)
-        .flag("blush", false)
+const SHAPE_KEY: &str = "shape.1927425";
+const HUE_KEY: &str = "hue.12809051";
+const SIDE_KEY: &str = "side.13";
+
+fn pick<T: Copy>(choices: &[T], at: f64) -> T {
+    choices[(at * choices.len() as f64) as usize]
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Miautar {
     pub(crate) digest: u64,
-    pub(crate) hue: f64,
-    pub(crate) fur: Fur,
-    pub(crate) pattern: Pattern,
-    pub(crate) pattern_side: f64,
-    pub(crate) head: Head,
-    pub(crate) ears: Ears,
-    pub(crate) ear_height: f64,
-    pub(crate) ear_spread: f64,
-    pub(crate) cheek_width: f64,
-    pub(crate) chin: f64,
-    pub(crate) head_scale: f64,
-    pub(crate) eyes: EyeStyle,
-    pub(crate) eye_size: f64,
-    pub(crate) eye_gap: f64,
-    pub(crate) eye_y: f64,
-    pub(crate) eye_lean: f64,
-    pub(crate) iris: [IrisColor; 2],
-    pub(crate) nose: Nose,
-    pub(crate) mouth: Mouth,
-    pub(crate) whiskers: bool,
-    pub(crate) blush: bool,
-    pub(crate) blink_period: f64,
-    pub(crate) blink_delay: f64,
+    pub(crate) shape: Shape,
+    pub(crate) hue: Hue,
+    pub(crate) side: f64,
+    pub(crate) tilt: f64,
+    pub(crate) phase: f64,
+    pub(crate) pace: f64,
 }
 
 impl Miautar {
@@ -93,102 +66,35 @@ impl Miautar {
     }
 
     pub fn with_config(name: &str, config: &Config) -> Self {
-        let seed_text = if config.normalize {
-            normalize_name(name)
+        let seed = if config.normalize {
+            Seed::new(&normalize_name(name))
         } else {
-            name.to_string()
+            Seed::new(name)
         };
-        let seed = Seed::new(&seed_text);
-        let overrides = if config.mixed {
-            config.overrides.clone()
-        } else {
-            signature().merged(&config.overrides)
-        };
-        let t = Reader::new(seed, &overrides);
-        let iris: IrisColor = t.pick();
-        let odd = t.chance("iris.odd", 0.06);
-        let second = match (odd, iris) {
-            (false, _) => iris,
-            (true, IrisColor::Blue) => IrisColor::Gold,
-            (true, _) => IrisColor::Blue,
-        };
+        let shape = config
+            .shape
+            .unwrap_or_else(|| pick(&Shape::ALL, seed.unit(SHAPE_KEY)));
+        let side = pick(&[-1.0, 1.0], seed.unit(SIDE_KEY));
+        let lean = if shape == Shape::Bubble { 0.5 } else { 1.0 };
         Self {
             digest: seed.digest(),
-            hue: config.hue.filter(|h| h.is_finite()).map_or_else(
-                || t.num("hue", 0.0, 360.0),
-                |h| crate::math::rem_euclid(h, 360.0),
-            ),
-            fur: t.pick(),
-            pattern: t.pick(),
-            pattern_side: if t.chance("pattern.side", 0.5) {
-                -1.0
-            } else {
-                1.0
-            },
-            head: t.pick(),
-            ears: t.pick(),
-            ear_height: t.unit("ear.height"),
-            ear_spread: t.unit("ear.spread"),
-            cheek_width: t.unit("cheek.width"),
-            chin: t.unit("chin"),
-            head_scale: t.num("head.scale", 0.95, 1.03),
-            eyes: t.pick(),
-            eye_size: t.unit("eye.size"),
-            eye_gap: t.unit("eye.gap"),
-            eye_y: t.unit("eye.y"),
-            eye_lean: t.unit("eye.lean"),
-            iris: [iris, second],
-            nose: t.pick(),
-            mouth: t.pick(),
-            whiskers: t.chance("whiskers", 0.3),
-            blush: t.chance("blush", 0.3),
-            blink_period: t.num("blink.period", 3.5, 7.0),
-            blink_delay: t.num("blink.delay", 0.0, 4.0),
+            shape,
+            hue: config
+                .hue
+                .unwrap_or_else(|| pick(&Hue::ALL, seed.unit(HUE_KEY))),
+            side,
+            tilt: -side * lean * (4.0 + 7.0 * seed.unit("tilt")),
+            phase: seed.unit("phase"),
+            pace: 0.88 + 0.26 * seed.unit("pace"),
         }
     }
 
-    pub fn hue(&self) -> f64 {
+    pub fn shape(&self) -> Shape {
+        self.shape
+    }
+
+    pub fn hue(&self) -> Hue {
         self.hue
-    }
-
-    pub fn fur(&self) -> Fur {
-        self.fur
-    }
-
-    pub fn pattern(&self) -> Pattern {
-        self.pattern
-    }
-
-    pub fn head(&self) -> Head {
-        self.head
-    }
-
-    pub fn ears(&self) -> Ears {
-        self.ears
-    }
-
-    pub fn eye_style(&self) -> EyeStyle {
-        self.eyes
-    }
-
-    pub fn iris(&self) -> [IrisColor; 2] {
-        self.iris
-    }
-
-    pub fn nose(&self) -> Nose {
-        self.nose
-    }
-
-    pub fn mouth(&self) -> Mouth {
-        self.mouth
-    }
-
-    pub fn whiskers(&self) -> bool {
-        self.whiskers
-    }
-
-    pub fn blush(&self) -> bool {
-        self.blush
     }
 
     pub fn svg(&self) -> String {
@@ -196,7 +102,11 @@ impl Miautar {
     }
 
     pub fn render(&self, options: &Options) -> String {
-        crate::render::render(self, options)
+        crate::render::svg(self, options)
+    }
+
+    pub fn rig(&self, options: &Options) -> String {
+        crate::render::rig(self, options)
     }
 
     pub fn data_uri(&self, options: &Options) -> String {
