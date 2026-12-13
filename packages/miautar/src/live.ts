@@ -38,6 +38,8 @@ interface Instance {
   readonly view: View
   readonly follow: boolean
   readonly gap: number
+  readonly phase: number
+  slot: number
   visible: boolean
   until: number
   engaged: number
@@ -51,6 +53,7 @@ interface Instance {
 const TRACK = 1400
 const SETTLE = 2500
 const TAIL = 1500
+const GOLDEN = (Math.sqrt(5) - 1) / 2
 
 const active = new Set<Instance>()
 const pointer = { x: 0, y: 0, at: -Infinity }
@@ -59,6 +62,7 @@ let last = 0
 let stale = true
 let attached = false
 let media: MediaQueryList | null = null
+let born = 0
 
 const reducing = () => media?.matches ?? false
 
@@ -160,20 +164,13 @@ const hear = (listener: Listener): Voice => {
   }
 }
 
-const clocks = new Map<number, { at: number; stamp: number; due: boolean }>()
+const slotOf = (instance: Pick<Instance, "gap" | "phase">, now: number) => Math.floor((now - instance.phase) / instance.gap)
 
-const due = (gap: number, now: number) => {
-  let clock = clocks.get(gap)
-  if (!clock) {
-    clock = { at: -Infinity, stamp: -1, due: false }
-    clocks.set(gap, clock)
-  }
-  if (clock.stamp !== now) {
-    clock.stamp = now
-    clock.due = now - clock.at >= gap * 0.9
-    if (clock.due) clock.at = now
-  }
-  return clock.due
+const due = (instance: Instance, now: number) => {
+  const slot = slotOf(instance, now)
+  if (slot === instance.slot) return false
+  instance.slot = slot
+  return true
 }
 
 const flush = (instance: Instance, pose: Pose) => {
@@ -187,7 +184,7 @@ function loop(now: number) {
   const tracking = now - pointer.at < 1400
   for (const instance of active) {
     if (!needs(instance, now)) {
-      if (instance.held && instance.visible && (instance.gap === 0 || due(instance.gap, now))) flush(instance, instance.held)
+      if (instance.held && instance.visible && (instance.gap === 0 || due(instance, now))) flush(instance, instance.held)
       continue
     }
     let look: Look | null = null
@@ -210,7 +207,7 @@ function loop(now: number) {
     if (instance.listener) voice = hear(instance.listener)
     else if (instance.spoken && now - instance.spoken.at < 250) voice = instance.spoken
     const pose = instance.motion.tick(dt, look, voice)
-    if (instance.gap > 0 && !interactive(instance, now) && !due(instance.gap, now)) {
+    if (instance.gap > 0 && !interactive(instance, now) && !due(instance, now)) {
       instance.held = pose
       continue
     }
@@ -233,12 +230,16 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   attach()
   const motion = new Motion(Math.random, reducing())
   if (mood) motion.set(mood)
+  const gap = ambientFps === undefined ? 1000 / 30 : ambientFps > 0 && Number.isFinite(ambientFps) ? 1000 / ambientFps : 0
+  const phase = ((born++ * GOLDEN) % 1) * gap
   const instance: Instance = {
     svg,
     motion,
     view: view(svg),
     follow: follow ?? true,
-    gap: ambientFps === undefined ? 1000 / 30 : ambientFps > 0 && Number.isFinite(ambientFps) ? 1000 / ambientFps : 0,
+    gap,
+    phase,
+    slot: gap > 0 ? slotOf({ gap, phase }, performance.now()) : 0,
     visible: true,
     until: 0,
     engaged: 0,
