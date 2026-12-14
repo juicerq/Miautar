@@ -66,7 +66,7 @@ The loops are CSS animations of `transform` and `opacity` on whole layers, which
 | Option | Values |
 | --- | --- |
 | `background` | `square` (default), `none`, `rounded`, `circle` |
-| `backgroundColor` | `#rgb` or `#rrggbb`; with `background: "none"`, the color behind the avatar, which sets the strength of its shadow |
+| `backgroundColor` | `#rgb` or `#rrggbb` |
 | `expression` | `idle`, `thinking`, `listening`, `happy`, `sad` |
 | `size` | emits `width` and `height`, and below 40 draws a larger, flatter face |
 | `title` | accessible name; without it the avatar is `aria-hidden` |

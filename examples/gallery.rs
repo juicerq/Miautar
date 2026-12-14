@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use miautar::{Background, Color, Config, Expression, Hue, Miautar, Options, Shape};
+use miautar::{Background, Config, Expression, Hue, Miautar, Options, Shape};
 
 const CELL: u32 = 160;
 const PAD: u32 = 12;
@@ -94,10 +94,6 @@ fn main() {
     write(&out, "shapes", &shapes, "#ffffff");
 
     for (theme, color) in [("light", "#ffffff"), ("dark", "#161616")] {
-        let surface = color.parse::<Color>().expect("a hex color");
-        let base = Options::new()
-            .background(Background::None)
-            .background_color(surface);
         for (tier, size) in [("large", 120), ("medium", 67), ("small", 28)] {
             let moods: Vec<Vec<String>> = Expression::ALL
                 .iter()
@@ -105,7 +101,10 @@ fn main() {
                     names
                         .iter()
                         .map(|name| {
-                            let options = base.clone().expression(*e).size(size);
+                            let options = Options::new()
+                                .background(Background::None)
+                                .expression(*e)
+                                .size(size);
                             Miautar::new(name).render(&options).replacen(
                                 &format!(" width=\"{size}\" height=\"{size}\""),
                                 "",

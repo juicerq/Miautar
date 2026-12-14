@@ -83,7 +83,7 @@ The avatar breathes, blinks, looks around, follows the pointer and hops when cli
 | --- | --- |
 | `expression` | `idle` · `thinking` · `listening` · `happy` · `sad` |
 | `background` | `square` · `rounded` · `circle` · `none` |
-| `backgroundColor` | any `#rgb` or `#rrggbb`; with `none`, tells the avatar what it sits on so its shadow fits |
+| `backgroundColor` | any `#rgb` or `#rrggbb` |
 | `size` | width and height in pixels; below 40 the face is drawn larger and flatter to stay readable |
 | `title` | accessible name |
 | `animate` | a gentle blink that respects reduced motion |

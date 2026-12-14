@@ -28,12 +28,6 @@ pub(crate) fn svg(m: &Miautar, o: &Options) -> String {
         None => out.push_str(" aria-hidden=\"true\">"),
     }
     out.push_str(&backdrop(m, o));
-    if !figure.scale.small {
-        if e != Expression::Sad {
-            out.push_str(&figure.glow());
-        }
-        out.push_str(&figure.shade());
-    }
     if e == Expression::Thinking {
         out.extend((0..3).map(|i| figure.ball(i)));
     }
@@ -90,10 +84,6 @@ pub(crate) fn rig(m: &Miautar, o: &Options) -> String {
     if o.background != Background::None {
         out.push_str(&layer("backdrop", &backdrop(m, o)));
     }
-    if !figure.scale.small {
-        out.push_str(&layer("glow", &figure.glow()));
-        out.push_str(&layer("shade", &figure.shade()));
-    }
     for i in 0..3 {
         out.push_str(&layer(&format!("ball on-thinking n{i}"), &figure.ball(i)));
     }
@@ -117,7 +107,6 @@ struct Figure<'a> {
     m: &'a Miautar,
     scale: Scale,
     id: String,
-    dark: bool,
 }
 
 impl<'a> Figure<'a> {
@@ -126,7 +115,6 @@ impl<'a> Figure<'a> {
             m,
             scale: Scale::of(o.size),
             id: id(m, o),
-            dark: o.background_color.is_some_and(Color::is_dark),
         }
     }
 
@@ -138,26 +126,6 @@ impl<'a> Figure<'a> {
             outline(&self.m.shape.form().outline, INSET),
             image::data_uri(self.m.shape, self.m.hue, faded),
             w = EXTENT * 2.0,
-        )
-    }
-
-    fn shade(&self) -> String {
-        let opacity = if self.dark { 0.75 } else { 0.34 };
-        self.pool("shade", "#141218", 42.0, 5.0, opacity)
-    }
-
-    fn glow(&self) -> String {
-        let opacity = if self.dark { 0.3 } else { 0.1 };
-        self.pool("glow", &self.m.hue.paint().hex(), 46.0, 8.5, opacity)
-    }
-
-    fn pool(&self, part: &str, color: &str, rx: f64, ry: f64, opacity: f64) -> String {
-        format!(
-            "<radialGradient id=\"{id}-{part}\"><stop stop-color=\"{color}\"/><stop offset=\".48\" stop-color=\"{color}\" stop-opacity=\".42\"/><stop offset=\"1\" stop-color=\"{color}\" stop-opacity=\"0\"/></radialGradient><ellipse cx=\"50\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"url(#{id}-{part})\" opacity=\"{opacity}\"/>",
-            n(100.0 - ry),
-            n(rx),
-            n(ry),
-            id = self.id,
         )
     }
 

@@ -83,15 +83,6 @@ fn encode(linear: f64) -> u8 {
     (s * 255.0).round().clamp(0.0, 255.0) as u8
 }
 
-fn decode(channel: u8) -> f64 {
-    let s = f64::from(channel) / 255.0;
-    if s <= 0.040_45 {
-        s / 12.92
-    } else {
-        pow((s + 0.055) / 1.055, 2.4)
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Color {
     pub r: u8,
@@ -124,11 +115,6 @@ impl Color {
 
     pub fn to_hex(self) -> String {
         self.to_string()
-    }
-
-    pub(crate) fn is_dark(self) -> bool {
-        let (r, g, b) = (decode(self.r), decode(self.g), decode(self.b));
-        0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18
     }
 }
 
