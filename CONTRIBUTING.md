@@ -6,7 +6,7 @@
 src/                the Rust core
 bindings/wasm/      the WebAssembly bridge: a small C ABI, no wasm-bindgen
 packages/miautar/   the npm package: plain API, Effect API, live runtime, generated vocabulary
-vectors/gen3.json   reference renders both languages must reproduce
+vectors/gen3.json   digests of the reference renders both languages must reproduce
 examples/           the gallery and the README assets
 ```
 
@@ -19,6 +19,8 @@ cargo run --release --features png --example gallery -- /var/tmp/miautar-gallery
 cargo run --release --features png --example readme
 cd packages/miautar && TMPDIR=/var/tmp bun run asset:live
 ```
+
+The live tests and `asset:live` run headless Chrome: `google-chrome-stable`, or the binary in `CHROME`.
 
 The npm build needs the `wasm32-unknown-unknown` Rust target and `wasm-opt` from binaryen. It compiles the bridge, optimizes it, embeds it as base64, and regenerates the TypeScript vocabulary from the core, so the types never drift from Rust.
 

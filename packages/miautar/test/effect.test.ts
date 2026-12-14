@@ -6,10 +6,10 @@ import * as Miautar from "../src/effect.js"
 describe("Effect API", () => {
   it.effect("renders without a layer", () =>
     Effect.gen(function* () {
-      const svg = yield* Miautar.svg("luna", { style: "clay", expression: "love" })
+      const svg = yield* Miautar.svg("luna", { expression: "thinking" })
       expect(svg.startsWith("<svg")).toBe(true)
-      const traits = yield* Miautar.traits("luna", { traits: { fur: "cream" } })
-      expect(traits.fur).toBe("cream")
+      const traits = yield* Miautar.traits("luna", { shape: "star" })
+      expect(traits.shape).toBe("star")
     }),
   )
 
@@ -25,9 +25,9 @@ describe("Effect API", () => {
 
   it.effect("decodes untrusted options with the schema", () =>
     Effect.gen(function* () {
-      const options = yield* Miautar.decodeOptions({ style: "pixel", size: 64, traits: { fur: ["snow", "ginger"] } })
-      expect(options.style).toBe("pixel")
-      const error = yield* Effect.flip(Miautar.decodeOptions({ style: "neon" }))
+      const options = yield* Miautar.decodeOptions({ hue: "teal", size: 64 })
+      expect(options).toEqual({ hue: "teal", size: 64 })
+      const error = yield* Effect.flip(Miautar.decodeOptions({ hue: "neon" }))
       expect(error._tag).toBe("RenderError")
       const sized = yield* Effect.flip(Miautar.decodeOptions({ size: 0 }))
       expect(sized._tag).toBe("RenderError")

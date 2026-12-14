@@ -1,58 +1,37 @@
 import { describe, expect, it } from "vitest"
 
-import { MiautarError, expressions, styles, svg, traitKeys, traitNames, traits } from "../src/index.js"
+import { MiautarError, backgrounds, expressions, hues, shapes, svg, traits } from "../src/index.js"
 
 describe("plain API", () => {
-  it("renders the same name to the same bytes", () => {
-    expect(svg("alain@example.com")).toBe(svg("alain@example.com"))
-    expect(svg("alain")).not.toBe(svg("alaim"))
+  it("gives a name the same face every time", () => {
+    expect(svg("ada@example.com")).toBe(svg("ada@example.com"))
+    expect(svg("ada")).not.toBe(svg("adb"))
   })
 
-  it("treats names a human considers equal as equal", () => {
-    expect(svg("  Alain@Example.com ")).toBe(svg("alain@example.com"))
+  it("treats names a person considers equal as equal", () => {
+    expect(svg("  Ada@Example.com ")).toBe(svg("ada@example.com"))
     expect(svg("café")).toBe(svg("café"))
     expect(svg("ABC", { normalize: false })).not.toBe(svg("abc", { normalize: false }))
   })
 
-  it("accepts trait names, booleans and positions", () => {
-    const cat = traits("luna", { traits: { fur: "ginger", whiskers: true, "eye.size": 0.9, eyes: ["iris", "round"] } })
-    expect(cat.fur).toBe("ginger")
-    expect(cat.whiskers).toBe(true)
-    expect(["iris", "round"]).toContain(cat.eyes)
+  it("locks the shape or the color and leaves the other to the name", () => {
+    const free = traits("ada")
+    expect(traits("ada", { shape: "star" })).toEqual({ ...free, shape: "star" })
+    expect(traits("ada", { hue: "pink" })).toEqual({ ...free, hue: "pink" })
   })
 
-  it("keeps unpinned traits as the name chose them", () => {
-    const free = traits("toby")
-    const pinned = traits("toby", { traits: { fur: "snow" } })
-    expect(pinned.fur).toBe("snow")
-    expect({ ...pinned, fur: free.fur }).toEqual(free)
-  })
-
-  it("renders every style and expression", () => {
-    for (const style of styles) {
-      for (const expression of expressions) {
-        const avatar = svg("nina", { style, expression })
-        expect(avatar.startsWith("<svg") && avatar.endsWith("</svg>")).toBe(true)
-      }
+  it("renders every value it lists", () => {
+    for (const shape of shapes) expect(traits("ada", { shape }).shape).toBe(shape)
+    for (const hue of hues) expect(traits("ada", { hue }).hue).toBe(hue)
+    for (const background of backgrounds) {
+      for (const expression of expressions) expect(svg("ada", { background, expression })).toMatch(/^<svg.*<\/svg>$/)
     }
   })
 
   it("rejects what the core does not understand", () => {
-    expect(() => svg("x", { style: "neon" as never })).toThrow(MiautarError)
-    expect(() => svg("x", { backgroundColor: "blue" })).toThrow(/invalid color/)
-    expect(() => svg("x", { traits: { fur: "banana" as never } })).toThrow(/banana/)
-    expect(() => svg("x", { traits: { nope: 1 } as never })).toThrow(/unknown trait/)
-    expect(() => svg("x", { size: 12.5 })).toThrow(/size/)
-  })
-
-  it("survives hostile numbers", () => {
-    expect(() => svg("x", { hue: Number.NaN })).toThrow(/finite/)
-    const avatar = svg("x", { traits: { "eye.size": 7, "ear.height": -3 } })
-    expect(avatar).not.toMatch(/NaN|Infinity/)
-  })
-
-  it("publishes the vocabulary the core was built with", () => {
-    expect(traitKeys).toContain("fur")
-    expect(traitNames.fur).toContain("midnight")
+    expect(() => svg("ada", { hue: "neon" as never })).toThrow(MiautarError)
+    expect(() => svg("ada", { backgroundColor: "blue" })).toThrow(/invalid color/)
+    expect(() => svg("ada", { size: 12.5 })).toThrow(/size/)
+    expect(() => svg("ada", { style: "clay" } as never)).toThrow(/unknown field `style`/)
   })
 })
