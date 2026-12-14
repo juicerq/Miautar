@@ -58,6 +58,15 @@ const unfollow = (follower: Follower) => {
   clearTimeout(attention)
 }
 
+let sight: IntersectionObserver | undefined
+
+const watch = () => {
+  sight ??= new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) target.toggleAttribute("data-away", !isIntersecting)
+  })
+  return sight
+}
+
 let shared: CSSStyleSheet | undefined
 
 const sheet = () => {
@@ -85,6 +94,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     element.ariaLabel = options.title
   }
   element.dataset.mood = first
+  element.dataset.away = ""
 
   const root = element.attachShadow({ mode: "open" })
   root.adoptedStyleSheets = [sheet()]
@@ -168,6 +178,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   }
 
   target.replaceChildren(element)
+  watch().observe(element)
 
   return {
     element,
@@ -194,6 +205,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     destroy: () => {
       clearTimeout(smile)
       unfollow(follower)
+      sight?.unobserve(element)
       element.removeEventListener("click", hop)
       element.dataset.still = ""
     },

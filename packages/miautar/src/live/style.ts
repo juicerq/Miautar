@@ -41,6 +41,7 @@ ${states}
 :host([data-mood="listening"]) .ticks { animation: ring var(--beat) var(--start) infinite; }
 :host([data-mood="listening"]) .eyes.on-listening { animation: blink 3.6s calc(var(--phase) * -3s) infinite; }
 :host([data-gazing]) .face { animation: none; }
+:host([data-away]) * { animation: none !important; }
 :host([data-still]) * { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @keyframes float { 0%, 100% { transform: translateY(1.2%); } 50% { transform: translateY(-3.6%); } }

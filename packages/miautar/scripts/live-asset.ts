@@ -28,6 +28,7 @@ for (let index = 0; index < ${frames}; index++) {
     frame.append(slot)
     const { element } = live(slot, name, { mood, size: 116, background: "rounded" })
     element.style.contentVisibility = "visible"
+    delete element.dataset.away
     for (const animation of element.shadowRoot.getAnimations()) {
       animation.pause()
       animation.currentTime = (index / ${fps}) * 1000
