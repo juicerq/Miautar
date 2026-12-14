@@ -26,9 +26,10 @@ for (let index = 0; index < ${frames}; index++) {
   for (const [name, mood] of cast) {
     const slot = document.createElement("div")
     frame.append(slot)
-    const { element } = live(slot, name, { mood, size: 116, background: "rounded" })
+    const { element, destroy } = live(slot, name, { mood, size: 116, background: "rounded" })
     element.style.contentVisibility = "visible"
-    delete element.dataset.away
+    destroy()
+    delete element.dataset.still
     for (const animation of element.shadowRoot.getAnimations()) {
       animation.pause()
       animation.currentTime = (index / ${fps}) * 1000

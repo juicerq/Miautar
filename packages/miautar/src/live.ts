@@ -58,13 +58,77 @@ const unfollow = (follower: Follower) => {
   clearTimeout(attention)
 }
 
-let sight: IntersectionObserver | undefined
+interface Stage {
+  readonly element: HTMLElement
+  readonly root: ShadowRoot
+  visible: boolean
+  loops: readonly Animation[]
+}
 
-const watch = () => {
-  sight ??= new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting } of entries) target.toggleAttribute("data-away", !isIntersecting)
+const score = ({ root }: Stage) =>
+  root
+    .getAnimations()
+    .filter((animation) => animation instanceof CSSAnimation)
+    .map(({ effect }) => effect as KeyframeEffect)
+    .map((effect) => ({ target: effect.target as Element, keyframes: effect.getKeyframes() as Keyframe[], timing: effect.getTiming() }))
+
+const play = (stages: readonly Stage[]) => {
+  for (const stage of stages) {
+    for (const loop of stage.loops) loop.cancel()
+    stage.loops = []
+  }
+  const seen = stages.filter((stage) => stage.visible)
+  for (const { element } of seen) delete element.dataset.still
+  const scores = seen.map((stage) => [stage, score(stage)] as const)
+  for (const { element } of seen) element.dataset.still = ""
+  for (const [stage, loops] of scores) {
+    stage.loops = loops.map(({ target, keyframes, timing }) => target.animate(keyframes, timing))
+  }
+}
+
+const watched = new Map<Element, Stage>()
+let observer: IntersectionObserver | undefined
+
+const watch = (stage: Stage) => {
+  observer ??= new IntersectionObserver((entries) => {
+    const changed = new Set<Stage>()
+    for (const { target, isIntersecting } of entries) {
+      const stage = watched.get(target)
+      if (!stage) continue
+      stage.visible = isIntersecting
+      changed.add(stage)
+    }
+    play([...changed])
   })
-  return sight
+  watched.set(stage.element, stage)
+  observer.observe(stage.element)
+}
+
+const unwatch = ({ element }: Stage) => {
+  watched.delete(element)
+  observer?.unobserve(element)
+}
+
+interface Rig {
+  readonly properties: string
+  readonly layers: DocumentFragment
+}
+
+const RIGS = 128
+const rigs = new Map<string, Rig>()
+
+const rigOf = (name: string, options: Options): Rig => {
+  const key = JSON.stringify([name, options])
+  const known = rigs.get(key)
+  if (known) return known
+  const markup = run("rig", name, options)
+  const end = markup.indexOf("\n")
+  const template = document.createElement("template")
+  template.innerHTML = markup.slice(end + 1)
+  const rig = { properties: markup.slice(0, end), layers: template.content }
+  if (rigs.size === RIGS) rigs.clear()
+  rigs.set(key, rig)
+  return rig
 }
 
 let shared: CSSStyleSheet | undefined
@@ -77,15 +141,12 @@ const sheet = () => {
   return shared
 }
 
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
-
 export const live = (target: Element, name: string, options: LiveOptions = {}): Live => {
   const { mood: first = "idle", follow: follows = true, boop: reacts = true, ...render } = options
-  const rig = run("rig", name, { ...render, expression: first })
-  const end = rig.indexOf("\n")
+  const { properties, layers } = rigOf(name, { ...render, expression: first })
 
   const element = document.createElement("div")
-  element.style.cssText = rig.slice(0, end)
+  element.style.cssText = properties
   if (options.size !== undefined) element.style.width = `${options.size}px`
   if (options.title === undefined) {
     element.ariaHidden = "true"
@@ -94,25 +155,29 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     element.ariaLabel = options.title
   }
   element.dataset.mood = first
-  element.dataset.away = ""
+  element.dataset.still = ""
 
   const root = element.attachShadow({ mode: "open" })
   root.adoptedStyleSheets = [sheet()]
-  root.innerHTML = rig.slice(end + 1)
+  root.append(document.importNode(layers, true))
   const part = (name: string) => root.querySelector(`.${name}`) as HTMLElement
   const body = part("hop")
   const gaze = part("gaze")
-  const loops = [part("lift"), part("face")]
+  const calm = matchMedia("(prefers-reduced-motion: reduce)")
+  const posed = [part("lift"), part("face")]
+  const stage: Stage = { element, root, visible: false, loops: [] }
+  const replay = () => play([stage])
 
   let mood = first
   let smile: ReturnType<typeof setTimeout> | undefined
   let held = false
 
   const blend = (change: () => void) => {
-    if (still()) return change()
+    if (calm.matches) return change()
     const pose = (node: HTMLElement) => new DOMMatrix(getComputedStyle(node).transform)
-    const before = loops.map((node) => [node, pose(node)] as const)
+    const before = posed.map((node) => [node, pose(node)] as const)
     change()
+    replay()
     for (const [node, from] of before) {
       const gap = from.multiply(pose(node).inverse())
       node.parentElement?.animate([{ transform: String(gap) }, { transform: "none" }], {
@@ -124,7 +189,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   }
 
   const hop = () => {
-    if (still()) return
+    if (calm.matches) return
     body.animate(
       [
         { transform: "none" },
@@ -165,7 +230,7 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   const follower: Follower = {
     element,
     look: (x, y) => {
-      if (!held && !still()) look(x, y)
+      if (!held && !calm.matches) look(x, y)
     },
     rest: () => {
       if (!held) rest()
@@ -178,7 +243,8 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
   }
 
   target.replaceChildren(element)
-  watch().observe(element)
+  watch(stage)
+  calm.addEventListener("change", replay)
 
   return {
     element,
@@ -205,9 +271,10 @@ export const live = (target: Element, name: string, options: LiveOptions = {}): 
     destroy: () => {
       clearTimeout(smile)
       unfollow(follower)
-      sight?.unobserve(element)
+      unwatch(stage)
+      calm.removeEventListener("change", replay)
+      for (const loop of stage.loops) loop.pause()
       element.removeEventListener("click", hop)
-      element.dataset.still = ""
     },
   }
 }

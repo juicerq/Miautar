@@ -97,6 +97,24 @@ describe("live avatars", { timeout: 60_000 }, () => {
     expect(seen).toEqual(["true", "img", "Ada", "MiautarError"])
   })
 
+  it("moves only while it is on screen, without CSS animations that wake the page on every turn", () => {
+    const seen = browse(`
+      const near = live(slot("width:80px"), "ada")
+      slot("height:20000px")
+      const far = live(slot("width:80px"), "bento", { mood: "thinking" })
+      const count = ({ element }) => {
+        const running = element.shadowRoot.getAnimations()
+        return [running.length, running.filter((animation) => animation instanceof CSSAnimation).length]
+      }
+      await wait(500)
+      return [count(near), count(far)]
+    `)
+    expect(seen).toEqual([
+      [3, 0],
+      [0, 0],
+    ])
+  })
+
   it("keeps every shape inside the frame while it moves", () => {
     const room = browse(`
       const room = {}

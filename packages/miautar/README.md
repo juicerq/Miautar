@@ -59,7 +59,7 @@ avatar.destroy()
 
 `live` accepts the render options plus `mood`, `follow: false` to ignore the pointer and `boop: false` to ignore clicks. It replaces the content of the target. The avatar lives in a shadow root, so page styles and ids never touch it.
 
-The loops are CSS animations of `transform` and `opacity` on whole layers, which the browser runs on its compositor. JavaScript runs only when the mood changes, someone clicks, or the pointer moves on a page with avatars that follow it. Avatars pause offscreen and hold still under `prefers-reduced-motion`. In Effect, `Miautar.live(element, name)` is a scoped resource that destroys the avatar when the scope closes.
+The loops animate `transform` and `opacity` of whole layers, which the browser runs on its compositor. JavaScript runs only when the mood changes, someone clicks, or the pointer moves on a page with avatars that follow it. Avatars pause offscreen and hold still under `prefers-reduced-motion`. In Effect, `Miautar.live(element, name)` is a scoped resource that destroys the avatar when the scope closes.
 
 ## Options
 

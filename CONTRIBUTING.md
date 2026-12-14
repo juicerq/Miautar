@@ -46,7 +46,14 @@ MIAUTAR_BLESS=1 cargo test --test vectors
 
 ## Live avatars
 
-`Miautar::rig` returns the custom properties of one avatar on the first line and its layers after it. `packages/miautar/src/live/style.ts` holds the choreography: every loop animates only `transform` and `opacity` of whole `<svg>` or `<div>` layers, because the browser repaints on every frame when something inside an SVG moves. `live.ts` mounts the rig in a shadow root and changes one attribute per mood. `asset:live` renders the README animation from the same code with headless Chrome and ImageMagick.
+`Miautar::rig` returns the custom properties of one avatar on the first line and its layers after it. `packages/miautar/src/live/style.ts` holds the choreography: every loop animates only `transform` and `opacity` of whole `<svg>` or `<div>` layers, because the browser repaints on every frame when something inside an SVG moves. `live.ts` mounts the rig in a shadow root and changes one attribute per mood.
+
+The browser never plays those CSS animations. `live.ts` lifts `data-still` for a moment, reads what the stylesheet asks for, and plays the same keyframes with `element.animate`, for two reasons:
+
+- Chrome wakes the page at the end of every turn of a CSS animation once anything in the document listens for `animationiteration`, and the controls of a `<video>` do. Animations from the API send no such event.
+- Chrome plays an animation on the main thread for good when it starts offscreen, so an avatar only plays while an `IntersectionObserver` sees it.
+
+`asset:live` renders the README animation from the same code with headless Chrome and ImageMagick.
 
 ## Tuning
 

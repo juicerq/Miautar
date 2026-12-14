@@ -16,7 +16,7 @@ export const style = `
   display: block;
   width: 100%;
   aspect-ratio: 1;
-  content-visibility: auto;
+  contain: content;
 }
 :host([data-mood="thinking"]) { --beat: 1.92s; --start: calc(var(--phase) * -1s); }
 :host([data-mood="listening"]) { --beat: 1.7s; --start: calc(var(--phase) * -0.4s); }
@@ -41,8 +41,7 @@ ${states}
 :host([data-mood="listening"]) .ticks { animation: ring var(--beat) var(--start) infinite; }
 :host([data-mood="listening"]) .eyes.on-listening { animation: blink 3.6s calc(var(--phase) * -3s) infinite; }
 :host([data-gazing]) .face { animation: none; }
-:host([data-away]) * { animation: none !important; }
-:host([data-still]) * { animation-play-state: paused !important; }
+:host([data-still]) * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @keyframes float { 0%, 100% { transform: translateY(1.2%); } 50% { transform: translateY(-3.6%); } }
 @keyframes glance { 0%, 40%, 100% { transform: none; } 45%, 72% { transform: translate(calc(var(--side) * -7%), 1%); } 77%, 94% { transform: translate(calc(var(--side) * 1%), -2%); } }
